@@ -1,0 +1,23 @@
+# Build artifacts
+build/
+ios/App/build/
+*.xcarchive
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Backups
+*.backup
+*.backup2
+*.backup3
+*.backup4
+*.backup5
+*.backup6
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
