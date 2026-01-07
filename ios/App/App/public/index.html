@@ -6235,8 +6235,11 @@
           // Setup callbacks per risultati
           window.NativeSpeech.onResult = (transcript, isFinal) => {
             // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
+            // IMPORTANTE: Aggiorna lastTranscriptLength anche quando ignoriamo,
+            // altrimenti il testo sentito durante il TTS viene processato dopo!
             if (isSpeakingRef.current) {
               console.log('🗣️ Comando nativo ignorato: app sta parlando');
+              lastTranscriptLength = transcript.length; // Consuma il buffer
               return;
             }
 
@@ -6576,16 +6579,19 @@
         const UNDO_COOLDOWN = 3000; // 3 secondi tra un annulla e l'altro
         
         recognition.onresult = (event) => {
-          // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
-          // Evita che l'app senta se stessa (es. "annullato" -> undo duplicato)
-          if (isSpeakingRef.current) {
-            console.log('Comando ignorato: app sta parlando');
-            return;
-          }
-
           const last = event.results.length - 1;
           const result = event.results[last];
           const command = result[0].transcript.toLowerCase().trim();
+
+          // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
+          // Evita che l'app senta se stessa (es. "Al servizio" -> comando servizio)
+          // IMPORTANTE: Aggiorniamo lastProcessedCommand/Time per "consumare" il comando
+          if (isSpeakingRef.current) {
+            console.log('Comando ignorato: app sta parlando -', command);
+            lastProcessedCommand = command;
+            lastProcessedTime = Date.now();
+            return;
+          }
 
           // Usa i refs per avere sempre i valori aggiornati
           const t1 = team1NameRef.current.toLowerCase();
