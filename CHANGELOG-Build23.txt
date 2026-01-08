@@ -1,0 +1,88 @@
+================================================================================
+PADELVOICE PRO - BUILD 23 - STATISTICHE AVANZATE
+Data: 9 Gennaio 2026
+================================================================================
+
+NUOVE FUNZIONALITA'
+-------------------
+
+1. STATISTICHE POST-PARTITA AVANZATE
+   - Percentuale punti vinti per squadra
+   - Ritmo partita (punti al minuto)
+   - Durata media per game
+   - Dettaglio per set (punti e break per ogni set)
+
+2. RIORGANIZZAZIONE SCHERMATA STATISTICHE
+   Nuovo ordine ottimizzato:
+   1. Punteggio (set)
+   2. Durata Partita
+   3. Dettaglio per Set
+   4. Punti Totali
+   5. Percentuale Punti
+   6. Ritmo Partita
+   7. Durata Media Game
+   8. Max Punti Consecutivi
+   9. Break Effettuati
+
+BUG FIX
+-------
+
+1. FIX TIMER PARTITA
+   - Il timer ora si ferma correttamente quando la partita finisce
+   - Prima continuava a scorrere anche a partita conclusa
+   - Implementato matchEndTime per bloccare il conteggio
+
+MIGLIORAMENTI UI
+----------------
+
+1. Rimosso titolo ridondante "Statistiche" dalla schermata
+2. Box statistiche ora tutti separati e uniformi
+3. Rimossa emoji dal box percentuale punti per uniformita'
+4. Label "Punteggio" invece di "Punteggio Finale" (valido durante e dopo partita)
+
+TRADUZIONI
+----------
+Aggiunte traduzioni per le nuove statistiche in tutte le 7 lingue:
+- Italiano (IT)
+- Inglese (EN)
+- Spagnolo (ES)
+- Francese (FR)
+- Portoghese (PT)
+- Tedesco (DE)
+- Finlandese (FI)
+
+================================================================================
+CHANGELOG PER APP STORE
+================================================================================
+
+ITALIANO:
+---------
+Novita' in questa versione:
+
+- Statistiche avanzate: percentuale punti vinti, ritmo partita, durata media game
+- Dettaglio completo per ogni set giocato
+- Nuova organizzazione della schermata statistiche
+- Fix: il timer ora si ferma correttamente a fine partita
+- Miglioramenti grafici e di usabilita'
+
+ENGLISH:
+--------
+What's new:
+
+- Advanced statistics: points percentage, match tempo, average game duration
+- Complete breakdown for each set played
+- New statistics screen layout
+- Fix: timer now stops correctly at match end
+- UI and usability improvements
+
+ESPANOL:
+--------
+Novedades:
+
+- Estadisticas avanzadas: porcentaje de puntos, ritmo del partido, duracion media del juego
+- Desglose completo por cada set jugado
+- Nueva organizacion de la pantalla de estadisticas
+- Correccion: el cronometro ahora se detiene correctamente al final del partido
+- Mejoras graficas y de usabilidad
+
+================================================================================

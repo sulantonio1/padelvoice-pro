@@ -1842,76 +1842,62 @@
       }
     };
 
-    // Testi popup promozione urgenza
+    // Testi popup promozione urgenza (prezzi dinamici da StoreKit)
     const promoPopupTexts = {
       it: {
         badge: "🚀 OFFERTA LANCIO",
-        priceLabel: "Il prezzo promozionale di",
-        currentPrice: "€3,99",
-        ending: "sta per terminare!",
-        futurePrice: "Presto sarà €5,99",
-        urgency: "⏰ Approfitta ora prima dell'aumento!",
-        buyButton: "🎁 ACQUISTA ORA - €3,99",
+        priceLabel: "Prezzo speciale",
+        ending: "per un tempo limitato!",
+        urgency: "⏰ Approfitta ora dell'offerta!",
+        buyButton: "🎁 ACQUISTA ORA",
         later: "Più tardi"
       },
       en: {
         badge: "🚀 LAUNCH OFFER",
-        priceLabel: "The promotional price of",
-        currentPrice: "€3.99",
-        ending: "is ending soon!",
-        futurePrice: "Soon it will be €5.99",
-        urgency: "⏰ Get it now before the price increase!",
-        buyButton: "🎁 BUY NOW - €3.99",
+        priceLabel: "Special price",
+        ending: "for a limited time!",
+        urgency: "⏰ Get it now while it lasts!",
+        buyButton: "🎁 BUY NOW",
         later: "Later"
       },
       es: {
         badge: "🚀 OFERTA DE LANZAMIENTO",
-        priceLabel: "El precio promocional de",
-        currentPrice: "€3,99",
-        ending: "¡está por terminar!",
-        futurePrice: "Pronto será €5,99",
-        urgency: "⏰ ¡Aprovecha ahora antes del aumento!",
-        buyButton: "🎁 COMPRAR AHORA - €3,99",
+        priceLabel: "Precio especial",
+        ending: "¡por tiempo limitado!",
+        urgency: "⏰ ¡Aprovecha la oferta ahora!",
+        buyButton: "🎁 COMPRAR AHORA",
         later: "Más tarde"
       },
       fr: {
         badge: "🚀 OFFRE DE LANCEMENT",
-        priceLabel: "Le prix promotionnel de",
-        currentPrice: "3,99€",
-        ending: "se termine bientôt!",
-        futurePrice: "Bientôt ce sera 5,99€",
-        urgency: "⏰ Profitez-en avant l'augmentation!",
-        buyButton: "🎁 ACHETER - 3,99€",
+        priceLabel: "Prix spécial",
+        ending: "pour une durée limitée!",
+        urgency: "⏰ Profitez de l'offre maintenant!",
+        buyButton: "🎁 ACHETER",
         later: "Plus tard"
       },
       pt: {
         badge: "🚀 OFERTA DE LANÇAMENTO",
-        priceLabel: "O preço promocional de",
-        currentPrice: "€3,99",
-        ending: "está acabando!",
-        futurePrice: "Em breve será €5,99",
-        urgency: "⏰ Aproveite agora antes do aumento!",
-        buyButton: "🎁 COMPRAR AGORA - €3,99",
+        priceLabel: "Preço especial",
+        ending: "por tempo limitado!",
+        urgency: "⏰ Aproveite a oferta agora!",
+        buyButton: "🎁 COMPRAR AGORA",
         later: "Mais tarde"
       },
       de: {
         badge: "🚀 EINFÜHRUNGSANGEBOT",
-        priceLabel: "Der Aktionspreis von",
-        currentPrice: "3,99€",
-        ending: "endet bald!",
-        futurePrice: "Bald wird es 5,99€ sein",
-        urgency: "⏰ Jetzt zugreifen vor der Erhöhung!",
-        buyButton: "🎁 JETZT KAUFEN - 3,99€",
+        priceLabel: "Sonderpreis",
+        ending: "für begrenzte Zeit!",
+        urgency: "⏰ Jetzt das Angebot nutzen!",
+        buyButton: "🎁 JETZT KAUFEN",
         later: "Später"
       },
       fi: {
         badge: "🚀 LANSEERAUSTARJOUS",
-        priceLabel: "Kampanjahinta",
-        currentPrice: "3,99€",
-        ending: "päättyy pian!",
-        futurePrice: "Pian hinta on 5,99€",
-        urgency: "⏰ Tartu tilaisuuteen ennen hinnankorotusta!",
-        buyButton: "🎁 OSTA NYT - 3,99€",
+        priceLabel: "Erikoishinta",
+        ending: "rajoitetun ajan!",
+        urgency: "⏰ Tartu tarjoukseen nyt!",
+        buyButton: "🎁 OSTA NYT",
         later: "Myöhemmin"
       }
     };
@@ -2280,9 +2266,17 @@
         redConsecutive: 0,
         bluMaxConsecutive: 0, // Max punti consecutivi
         redMaxConsecutive: 0,
-        setHistory: [],    // Es: [{blu: 6, red: 4}, {blu: 3, red: 6}]
+        setHistory: [],    // Es: [{blu: 6, red: 4, bluPoints: 24, redPoints: 18, bluBreaks: 1, redBreaks: 0}]
         matchStartTime: null,
-        lastPointTeam: null
+        matchEndTime: null,   // Timestamp fine partita (per fermare il timer)
+        lastPointTeam: null,
+        // Nuove statistiche per tracking per set
+        currentSetStats: {
+          bluPoints: 0,
+          redPoints: 0,
+          bluBreaks: 0,
+          redBreaks: 0
+        }
       });
       const [showStats, setShowStats] = useState(false);
       const [showTabellone, setShowTabellone] = useState(false);
@@ -2329,6 +2323,7 @@
         return localStorage.getItem('isPremium') === 'true';
       });
       const [showPaywall, setShowPaywall] = useState(false);
+      const [dynamicPrice, setDynamicPrice] = useState(null); // null = prezzo non ancora caricato
       const [showTrialMessage, setShowTrialMessage] = useState(false);
       const [trialMessageType, setTrialMessageType] = useState('');
       const FREE_MATCHES_LIMIT = 3;
@@ -2429,6 +2424,7 @@
       const selectedVoiceRef = useRef(selectedVoice);
       const languageRef = useRef(language);
       const isListeningRef = useRef(isListening);
+      const isAutoRestartRef = useRef(false); // Flag per restart automatico microfono (no suono)
       const playersRef = useRef(players);
       const serviceOrderRef = useRef(serviceOrder);
       const showThirdSetOptionRef = useRef(showThirdSetOption);
@@ -2556,6 +2552,26 @@
 
         // Esponi anche funzione globale per chiamata diretta da Swift
         window.onPremiumPurchased = handlePremiumPurchased;
+
+        // Callback per ricevere il prezzo dinamico da Swift (StoreKit)
+        window.onProductPriceLoaded = (price) => {
+          console.log('[Premium] Dynamic price received from StoreKit:', price);
+          setDynamicPrice(price);
+        };
+
+        // Controlla se il prezzo è già stato caricato (timing issue)
+        if (window.storeKitPrice) {
+          console.log('[Premium] Found storeKitPrice on mount:', window.storeKitPrice);
+          setDynamicPrice(window.storeKitPrice);
+        }
+
+        // Ricontrolla dopo 1 secondo (il prodotto potrebbe caricarsi dopo)
+        setTimeout(() => {
+          if (window.storeKitPrice) {
+            console.log('[Premium] Found storeKitPrice after delay:', window.storeKitPrice);
+            setDynamicPrice(window.storeKitPrice);
+          }
+        }, 1000);
 
         // Funzione globale per gestire click su notifica (chiamata da Swift)
         window.onNotificationClicked = (notificationId) => {
@@ -2797,15 +2813,24 @@
       useEffect(() => {
         let interval;
         if (stats.matchStartTime) {
-          interval = setInterval(() => {
-            const elapsed = Math.floor((Date.now() - stats.matchStartTime) / 1000);
+          // Se la partita è finita, calcola una volta sola e non aggiornare più
+          if (stats.matchEndTime) {
+            const elapsed = Math.floor((stats.matchEndTime - stats.matchStartTime) / 1000);
             const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
             const secs = (elapsed % 60).toString().padStart(2, '0');
             setMatchDuration(`${mins}:${secs}`);
-          }, 1000);
+          } else {
+            // Partita in corso: aggiorna ogni secondo
+            interval = setInterval(() => {
+              const elapsed = Math.floor((Date.now() - stats.matchStartTime) / 1000);
+              const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+              const secs = (elapsed % 60).toString().padStart(2, '0');
+              setMatchDuration(`${mins}:${secs}`);
+            }, 1000);
+          }
         }
         return () => clearInterval(interval);
-      }, [stats.matchStartTime]);
+      }, [stats.matchStartTime, stats.matchEndTime]);
       
       // ===========================================
       // SUONI OTTIMIZZATI PER AIRPODS
@@ -3128,7 +3153,8 @@
         setStats({
           bluTotalPoints: 0, redTotalPoints: 0, bluBreaks: 0, redBreaks: 0,
           bluConsecutive: 0, redConsecutive: 0, bluMaxConsecutive: 0, redMaxConsecutive: 0,
-          setHistory: [], matchStartTime: null, lastPointTeam: null
+          setHistory: [], matchStartTime: null, matchEndTime: null, lastPointTeam: null,
+          currentSetStats: { bluPoints: 0, redPoints: 0, bluBreaks: 0, redBreaks: 0 }
         });
         setHistory([]);
         setMatchStatus('');
@@ -3246,7 +3272,7 @@
           tutNoMore: '✨ Non dovrai fare altro! L\'app manterrà il punteggio per te. Puoi chiedere il punteggio in ogni momento con il comando vocale "Punteggio".',
           tutOtherCommands: 'Altri Comandi',
           tutOtherDesc: 'Puoi anche usare questi comandi vocali:',
-          tutResult: 'Risultato',
+          tutResult: 'Punteggio',
           tutResultDesc: 'Annuncia il punteggio attuale',
           tutUndo: 'Annulla',
           tutUndoDesc: 'Cancella l\'ultimo punto',
@@ -3287,11 +3313,18 @@
           maxConsecutivePoints: 'Max Punti Consecutivi',
           setResults: 'Risultati Set',
           currentScore: 'Punteggio Attuale',
+          finalScore: 'Punteggio Finale',
+          score: 'Punteggio',
+          avgGameDuration: 'Durata Media Game',
+          matchTempo: 'Ritmo Partita',
+          pointsPerMinute: 'punti/min',
+          pointsPercentage: 'Percentuale Punti',
+          setBreakdown: 'Dettaglio per Set',
           // Certified names
           certifiedNames: 'Nomi Consigliati',
           customName: 'Nome Personalizzato',
           teamNamesToast: 'Puoi scegliere un nome squadra tra quelli consigliati oppure digitarne uno personalizzato. Se scegli un nome personalizzato, per un riconoscimento vocale ottimale usa nomi semplici e chiari.',
-          teamNames: ['TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo di Partita',
           singleMatch: 'Singolo',
@@ -3416,11 +3449,18 @@
           maxConsecutivePoints: 'Max Consecutive Points',
           setResults: 'Set Results',
           currentScore: 'Current Score',
+          finalScore: 'Final Score',
+          score: 'Score',
+          avgGameDuration: 'Avg Game Duration',
+          matchTempo: 'Match Tempo',
+          pointsPerMinute: 'pts/min',
+          pointsPercentage: 'Points Percentage',
+          setBreakdown: 'Breakdown by Set',
           // Certified names
           certifiedNames: 'Suggested Names',
           customName: 'Custom Name',
           teamNamesToast: 'You can choose a team name from the suggested ones or type a custom name. If you choose a custom name, for optimal voice recognition use simple and clear names.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'LASER', 'NOVA', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NOVA', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Match Type',
           singleMatch: 'Singles',
@@ -3545,11 +3585,18 @@
           maxConsecutivePoints: 'Máx Puntos Consecutivos',
           setResults: 'Resultados de Sets',
           currentScore: 'Puntuación Actual',
+          finalScore: 'Puntuación Final',
+          score: 'Puntuación',
+          avgGameDuration: 'Duración Media Juego',
+          matchTempo: 'Ritmo del Partido',
+          pointsPerMinute: 'pts/min',
+          pointsPercentage: 'Porcentaje de Puntos',
+          setBreakdown: 'Desglose por Set',
           // Certified names
           certifiedNames: 'Nombres Sugeridos',
           customName: 'Nombre Personalizado',
           teamNamesToast: 'Puedes elegir un nombre de equipo entre los sugeridos o escribir uno personalizado. Si eliges un nombre personalizado, para un reconocimiento de voz óptimo usa nombres simples y claros.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo de Partido',
           singleMatch: 'Individual',
@@ -3674,11 +3721,18 @@
           maxConsecutivePoints: 'Max Points Consécutifs',
           setResults: 'Résultats des Sets',
           currentScore: 'Score Actuel',
+          finalScore: 'Score Final',
+          score: 'Score',
+          avgGameDuration: 'Durée Moyenne Jeu',
+          matchTempo: 'Rythme du Match',
+          pointsPerMinute: 'pts/min',
+          pointsPercentage: 'Pourcentage de Points',
+          setBreakdown: 'Détail par Set',
           // Certified names
           certifiedNames: 'Noms Suggérés',
           customName: 'Nom Personnalisé',
           teamNamesToast: 'Vous pouvez choisir un nom d\'équipe parmi ceux suggérés ou en saisir un personnalisé. Si vous choisissez un nom personnalisé, pour une reconnaissance vocale optimale utilisez des noms simples et clairs.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'LASER', 'NOVA', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NOVA', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Type de Match',
           singleMatch: 'Simple',
@@ -3805,11 +3859,18 @@
           maxConsecutivePoints: 'Máx Pontos Consecutivos',
           setResults: 'Resultados dos Sets',
           currentScore: 'Placar Atual',
+          finalScore: 'Placar Final',
+          score: 'Placar',
+          avgGameDuration: 'Duração Média Game',
+          matchTempo: 'Ritmo da Partida',
+          pointsPerMinute: 'pts/min',
+          pointsPercentage: 'Porcentagem de Pontos',
+          setBreakdown: 'Detalhes por Set',
           // Certified names
           certifiedNames: 'Nomes Sugeridos',
           customName: 'Nome Personalizado',
           teamNamesToast: 'Você pode escolher um nome de equipe entre os sugeridos ou digitar um personalizado. Se escolher um nome personalizado, para um reconhecimento de voz ideal use nomes simples e claros.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo de Partida',
           singleMatch: 'Simples',
@@ -3936,11 +3997,18 @@
           maxConsecutivePoints: 'Max aufeinanderfolgende Punkte',
           setResults: 'Satz-Ergebnisse',
           currentScore: 'Aktueller Spielstand',
+          finalScore: 'Endstand',
+          score: 'Spielstand',
+          avgGameDuration: 'Durchschn. Spieldauer',
+          matchTempo: 'Match-Tempo',
+          pointsPerMinute: 'Pkt/min',
+          pointsPercentage: 'Punkteprozentsatz',
+          setBreakdown: 'Aufschlüsselung pro Satz',
           // Certified names
           certifiedNames: 'Empfohlene Namen',
           customName: 'Benutzerdefinierter Name',
           teamNamesToast: 'Sie können einen Teamnamen aus den Vorschlägen wählen oder einen eigenen eingeben. Wenn Sie einen eigenen Namen wählen, verwenden Sie für eine optimale Spracherkennung einfache und klare Namen.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Spieltyp',
           singleMatch: 'Einzel',
@@ -4067,11 +4135,18 @@
           maxConsecutivePoints: 'Max peräkkäiset pisteet',
           setResults: 'Erätulokset',
           currentScore: 'Nykyinen tilanne',
+          finalScore: 'Lopputulos',
+          score: 'Tilanne',
+          avgGameDuration: 'Keskim. pelin kesto',
+          matchTempo: 'Ottelun tempo',
+          pointsPerMinute: 'pst/min',
+          pointsPercentage: 'Pisteprosentti',
+          setBreakdown: 'Erittely erittäin',
           // Certified names
           certifiedNames: 'Suositellut nimet',
           customName: 'Mukautettu nimi',
           teamNamesToast: 'Voit valita joukkueen nimen ehdotetuista tai kirjoittaa oman. Jos valitset oman nimen, käytä optimaalisen puheentunnistuksen saavuttamiseksi yksinkertaisia ja selkeitä nimiä.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Ottelutyyppi',
           singleMatch: 'Kaksinpeli',
@@ -4532,12 +4607,19 @@
           if (window.NativeTTS && window.NativeTTS.isAvailable) {
             console.log('🔊 Using Native TTS:', text);
 
-            // Imposta flag per evitare che il riconoscimento vocale senta l'app
+            // Ferma microfono mentre l'app parla (evita che senta se stessa)
             isSpeakingRef.current = true;
+            if (window.NativeSpeech && window.NativeSpeech.isListening) {
+              window.NativeSpeech.stop();
+            }
 
-            // Callback quando finisce di parlare
+            // Quando finisce di parlare, riattiva microfono immediatamente
             window.NativeTTS.onSpeakEnd = () => {
               isSpeakingRef.current = false;
+              if (window.NativeSpeech && isListeningRef.current) {
+                isAutoRestartRef.current = true; // No suono per restart automatico
+                window.NativeSpeech.start(languageRef.current);
+              }
               resolve();
             };
 
@@ -5047,9 +5129,10 @@
             newStats.matchStartTime = Date.now();
           }
           
-          // Aggiorna punti totali
+          // Aggiorna punti totali e per set
           if (team === 'team1') {
             newStats.bluTotalPoints += 1;
+            newStats.currentSetStats.bluPoints += 1;
             // Punti consecutivi
             if (prev.lastPointTeam === 'team1') {
               newStats.bluConsecutive += 1;
@@ -5062,6 +5145,7 @@
             }
           } else {
             newStats.redTotalPoints += 1;
+            newStats.currentSetStats.redPoints += 1;
             if (prev.lastPointTeam === 'team2') {
               newStats.redConsecutive += 1;
               if (newStats.redConsecutive > newStats.redMaxConsecutive) {
@@ -5087,8 +5171,10 @@
             if (gameWinner !== serverTeam) {
               if (gameWinner === 'team1') {
                 newStats.bluBreaks += 1;
+                newStats.currentSetStats.bluBreaks += 1;
               } else {
                 newStats.redBreaks += 1;
+                newStats.currentSetStats.redBreaks += 1;
               }
             }
           }
@@ -5119,10 +5205,16 @@
             
             newStats.setHistory.push({
               blu: bluGamesInSet,
-              red: redGamesInSet
+              red: redGamesInSet,
+              bluPoints: newStats.currentSetStats.bluPoints,
+              redPoints: newStats.currentSetStats.redPoints,
+              bluBreaks: newStats.currentSetStats.bluBreaks,
+              redBreaks: newStats.currentSetStats.redBreaks
             });
+            // Reset stats per il prossimo set
+            newStats.currentSetStats = { bluPoints: 0, redPoints: 0, bluBreaks: 0, redBreaks: 0 };
           }
-          
+
           return newStats;
         });
       }, [serviceOrder]);
@@ -5177,13 +5269,14 @@
           } else {
             setMatchStatus(matchWon);
             setIsMatchFinished(true); setHasMatchStarted(false);
+            setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
             // Mostra tabellone finale dopo 2 secondi
             setTimeout(() => {
               setShowMatchEnd(true);
             }, 2000);
           }
         }
-        
+
         // Controlla se è finito un set (cambio nel numero di set)
         const setEnded = newState.bluSets !== currentState.bluSets || newState.redSets !== currentState.redSets;
         const matchEnded = matchWon && matchWon.length > 0;
@@ -5383,13 +5476,14 @@
           } else {
             setMatchStatus(matchWon);
             setIsMatchFinished(true); setHasMatchStarted(false);
+            setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
             // Mostra tabellone finale dopo 2 secondi
             setTimeout(() => {
               setShowMatchEnd(true);
             }, 2000);
           }
         }
-        
+
         // Controlla se è finito un set
         const setEnded = newState.bluSets !== gameState.bluSets || newState.redSets !== gameState.redSets;
         const matchEnded = matchWon && matchWon.length > 0;
@@ -5481,6 +5575,7 @@
             setShowAbusePopup(true);
             setMatchCountedAsUsed(true);
             setIsMatchFinished(true); // Termina la partita - disabilita "Continua"
+            setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
 
             // Avvisa l'utente vocalmente
             const abuseMsg = {
@@ -5574,6 +5669,7 @@
             setShowAbusePopup(true);
             setMatchCountedAsUsed(true);
             setIsMatchFinished(true); // Termina la partita - disabilita "Continua"
+            setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
             return; // Non eseguire l'undo, mostra solo il popup
           }
         }
@@ -5614,7 +5710,9 @@
           redMaxConsecutive: 0,
           setHistory: [],
           matchStartTime: null,
-          lastPointTeam: null
+          matchEndTime: null,
+          lastPointTeam: null,
+          currentSetStats: { bluPoints: 0, redPoints: 0, bluBreaks: 0, redBreaks: 0 }
         });
         setMatchDuration('00:00');
         setHistory([]);
@@ -5646,7 +5744,9 @@
           redMaxConsecutive: 0,
           setHistory: [],
           matchStartTime: null,
-          lastPointTeam: null
+          matchEndTime: null,
+          lastPointTeam: null,
+          currentSetStats: { bluPoints: 0, redPoints: 0, bluBreaks: 0, redBreaks: 0 }
         });
         setMatchDuration('00:00');
         setHistory([]);
@@ -5727,6 +5827,7 @@
 
         setMatchStatus(`🏆 ${winnerData.name} ${matchWonPhrases[lang] || matchWonPhrases.it} ${winnerData.sets}`);
         setIsMatchFinished(true); setHasMatchStarted(false);
+        setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
         setTimeout(() => {
           setShowMatchEnd(true);
         }, 2000);
@@ -6492,7 +6593,11 @@
           window.NativeSpeech.onStart = () => {
             setIsListening(true);
             setMicStatus('🗣️ iOS Native');
-            playMicOnSound();
+            // Suono solo se attivazione manuale (non restart automatico post-TTS)
+            if (!isAutoRestartRef.current) {
+              playMicOnSound();
+            }
+            isAutoRestartRef.current = false; // Reset flag
           };
 
           window.NativeSpeech.onEnd = () => {
@@ -7894,15 +7999,11 @@
                   </p>
 
                   <div className="text-5xl font-bold mb-2" style={{color: '#4cd964'}}>
-                    {promoPopupTexts[language]?.currentPrice || promoPopupTexts.en.currentPrice}
+                    {dynamicPrice || '...'}
                   </div>
 
-                  <p className="text-white text-xl font-semibold mb-2">
+                  <p className="text-white text-xl font-semibold mb-4">
                     {promoPopupTexts[language]?.ending || promoPopupTexts.en.ending}
-                  </p>
-
-                  <p className="text-white/60 mb-4">
-                    {promoPopupTexts[language]?.futurePrice || promoPopupTexts.en.futurePrice}
                   </p>
 
                   <p className="text-yellow-400 font-medium mb-5">
@@ -7921,7 +8022,13 @@
                       boxShadow: '0 0 20px rgba(76, 217, 100, 0.4)'
                     }}
                   >
-                    {promoPopupTexts[language]?.buyButton || promoPopupTexts.en.buyButton}
+                    {language === 'it' ? `🎁 ACQUISTA ORA - ${dynamicPrice || '...'}` :
+                     language === 'es' ? `🎁 COMPRAR AHORA - ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `🎁 ACHETER - ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `🎁 COMPRAR AGORA - ${dynamicPrice || '...'}` :
+                     language === 'de' ? `🎁 JETZT KAUFEN - ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `🎁 OSTA NYT - ${dynamicPrice || '...'}` :
+                     `🎁 BUY NOW - ${dynamicPrice || '...'}`}
                   </button>
 
                   <button
@@ -8096,13 +8203,13 @@
                     ></div>
                     <span className="text-2xl">♾️</span>
                     <span className="relative z-10">
-                      {language === 'it' ? 'PARTITE ILLIMITATE — €3,99' :
-                       language === 'es' ? 'PARTIDOS ILIMITADOS — €3,99' :
-                       language === 'fr' ? 'MATCHS ILLIMITÉS — €3,99' :
-                       language === 'pt' ? 'PARTIDAS ILIMITADAS — €3,99' :
-                       language === 'de' ? 'UNBEGRENZTE MATCHES — €3,99' :
-                       language === 'fi' ? 'RAJATTOMAT OTTELUT — €3,99' :
-                       'UNLIMITED MATCHES — €3.99'}
+                      {language === 'it' ? `PARTITE ILLIMITATE — ${dynamicPrice || '...'}` :
+                       language === 'es' ? `PARTIDOS ILIMITADOS — ${dynamicPrice || '...'}` :
+                       language === 'fr' ? `MATCHS ILLIMITÉS — ${dynamicPrice || '...'}` :
+                       language === 'pt' ? `PARTIDAS ILIMITADAS — ${dynamicPrice || '...'}` :
+                       language === 'de' ? `UNBEGRENZTE MATCHES — ${dynamicPrice || '...'}` :
+                       language === 'fi' ? `RAJATTOMAT OTTELUT — ${dynamicPrice || '...'}` :
+                       `UNLIMITED MATCHES — ${dynamicPrice || '...'}`}
                     </span>
                   </button>
                 )}
@@ -8259,7 +8366,7 @@
                     <button onClick={() => { setShowTrialMessage(false); setShowPaywall(true); }} className="w-full py-3 rounded-xl font-bold transition-all active:scale-95" style={{
                       background: 'transparent', color: '#00d4ff', border: '1px solid rgba(0, 212, 255, 0.5)'
                     }}>
-                      {language === 'it' ? 'PARTITE ILLIMITATE — €3,99' : language === 'es' ? 'PARTIDOS ILIMITADOS — €3,99' : language === 'fr' ? 'MATCHS ILLIMITÉS — €3,99' : language === 'pt' ? 'PARTIDAS ILIMITADAS — €3,99' : language === 'de' ? 'UNBEGRENZTE MATCHES — €3,99' : language === 'fi' ? 'RAJATTOMAT OTTELUT — €3,99' : 'UNLIMITED MATCHES — €3.99'}
+                      {language === 'it' ? `PARTITE ILLIMITATE — ${dynamicPrice || '...'}` : language === 'es' ? `PARTIDOS ILIMITADOS — ${dynamicPrice || '...'}` : language === 'fr' ? `MATCHS ILLIMITÉS — ${dynamicPrice || '...'}` : language === 'pt' ? `PARTIDAS ILIMITADAS — ${dynamicPrice || '...'}` : language === 'de' ? `UNBEGRENZTE MATCHES — ${dynamicPrice || '...'}` : language === 'fi' ? `RAJATTOMAT OTTELUT — ${dynamicPrice || '...'}` : `UNLIMITED MATCHES — ${dynamicPrice || '...'}`}
                     </button>
                   </div>
                 </div>
@@ -8435,13 +8542,14 @@
                       if (window.PadelVoicePurchase) {
                         window.PadelVoicePurchase.buyPremium();
                       } else {
-                        if (confirm(language === 'it' ? 'Sbloccare partite illimitate per €3,99?' : language === 'fi' ? 'Avaa rajattomat ottelut hintaan €3,99?' : 'Unlock unlimited matches for €3.99?')) {
-                          setIsPremium(true);
-                          localStorage.setItem('isPremium', 'true');
-                          await Storage.set('isPremium', 'true');
-                          setShowPaywall(false);
-                          alert(language === 'it' ? '🎉 Grazie! Partite illimitate sbloccate!' : language === 'fi' ? '🎉 Kiitos! Rajattomat ottelut avattu!' : '🎉 Thanks! Unlimited matches unlocked!');
-                        }
+                        // In-App Purchase non disponibile - mostra errore
+                        alert(language === 'it' ? 'Acquisto non disponibile. Riprova tra qualche secondo.' :
+                              language === 'es' ? 'Compra no disponible. Intenta de nuevo en unos segundos.' :
+                              language === 'fr' ? 'Achat non disponible. Réessayez dans quelques secondes.' :
+                              language === 'pt' ? 'Compra não disponível. Tente novamente em alguns segundos.' :
+                              language === 'de' ? 'Kauf nicht verfügbar. Versuchen Sie es in einigen Sekunden erneut.' :
+                              language === 'fi' ? 'Osto ei ole käytettävissä. Yritä uudelleen muutaman sekunnin kuluttua.' :
+                              'Purchase not available. Please try again in a few seconds.');
                       }
                     }}
                     className="w-full py-4 rounded-2xl text-lg font-bold transition-all active:scale-95"
@@ -8451,13 +8559,13 @@
                       boxShadow: '0 0 30px rgba(0, 212, 255, 0.5)'
                     }}
                   >
-                    {language === 'it' ? 'SBLOCCA — €3,99' : 
-                     language === 'es' ? 'DESBLOQUEAR — €3,99' :
-                     language === 'fr' ? 'DÉBLOQUER — €3,99' :
-                     language === 'pt' ? 'DESBLOQUEAR — €3,99' :
-                     language === 'de' ? 'FREISCHALTEN — €3,99' :
-                     language === 'fi' ? 'AVAA — €3,99' :
-                     'UNLOCK — €3.99'}
+                    {language === 'it' ? `SBLOCCA — ${dynamicPrice || '...'}` :
+                     language === 'es' ? `DESBLOQUEAR — ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `DÉBLOQUER — ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `DESBLOQUEAR — ${dynamicPrice || '...'}` :
+                     language === 'de' ? `FREISCHALTEN — ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `AVAA — ${dynamicPrice || '...'}` :
+                     `UNLOCK — ${dynamicPrice || '...'}`}
                   </button>
                   
                   {/* One-time purchase note */}
@@ -9143,15 +9251,11 @@
                   </p>
 
                   <div className="text-5xl font-bold mb-2" style={{color: '#4cd964'}}>
-                    {promoPopupTexts[language]?.currentPrice || promoPopupTexts.en.currentPrice}
+                    {dynamicPrice || '...'}
                   </div>
 
-                  <p className="text-white text-xl font-semibold mb-2">
+                  <p className="text-white text-xl font-semibold mb-4">
                     {promoPopupTexts[language]?.ending || promoPopupTexts.en.ending}
-                  </p>
-
-                  <p className="text-white/60 mb-4">
-                    {promoPopupTexts[language]?.futurePrice || promoPopupTexts.en.futurePrice}
                   </p>
 
                   <p className="text-yellow-400 font-medium mb-5">
@@ -9170,7 +9274,13 @@
                       boxShadow: '0 0 20px rgba(76, 217, 100, 0.4)'
                     }}
                   >
-                    {promoPopupTexts[language]?.buyButton || promoPopupTexts.en.buyButton}
+                    {language === 'it' ? `🎁 ACQUISTA ORA - ${dynamicPrice || '...'}` :
+                     language === 'es' ? `🎁 COMPRAR AHORA - ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `🎁 ACHETER - ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `🎁 COMPRAR AGORA - ${dynamicPrice || '...'}` :
+                     language === 'de' ? `🎁 JETZT KAUFEN - ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `🎁 OSTA NYT - ${dynamicPrice || '...'}` :
+                     `🎁 BUY NOW - ${dynamicPrice || '...'}`}
                   </button>
 
                   <button
@@ -10240,6 +10350,7 @@
                         });
                         setMatchStatus(`🏆 ${winner.name} ${language === 'it' ? 'vince l\'incontro!' : language === 'es' ? '¡gana el partido!' : language === 'fr' ? 'remporte le match!' : 'wins the match!'} ${winner.sets}`);
                         setIsMatchFinished(true); setHasMatchStarted(false);
+                        setStats(prev => ({...prev, matchEndTime: Date.now()})); // Ferma il timer
                         setTimeout(() => {
                           setShowMatchEnd(true);
                         }, 500);
@@ -10381,17 +10492,56 @@
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <h2 className="text-2xl font-bold text-white mb-4 text-center flex items-center justify-center gap-2">
-                    <span>📊</span> <span style={{color: '#00d4ff'}}>{t.statistics}</span>
-                  </h2>
-                  
-                  {/* Timer */}
-                  <div className="text-center mb-4 p-3 rounded-xl" style={{background: 'rgba(0, 212, 255, 0.1)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
-                    <div className="text-xs uppercase tracking-wider" style={{color: 'rgba(0, 212, 255, 0.7)'}}>{t.matchDuration}</div>
-                    <div className="text-3xl font-bold score-font" style={{color: '#00d4ff'}}>{matchDuration}</div>
+                  {/* 1. Punteggio (solo set) */}
+                  <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.1)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.score}</div>
+                    <div className="text-center">
+                      <span style={{color: '#00d4ff'}} className="font-bold text-lg">{team1Name}</span>
+                      <span className="mx-3 font-bold text-2xl text-white">{bluSets} - {redSets}</span>
+                      <span style={{color: '#4cd964'}} className="font-bold text-lg">{team2Name}</span>
+                    </div>
                   </div>
-                  
-                  {/* Punti totali */}
+
+                  {/* 2. Durata Partita */}
+                  <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.matchDuration}</div>
+                    <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{matchDuration}</div>
+                  </div>
+
+                  {/* 3. Dettaglio per Set */}
+                  {stats.setHistory.length > 0 && (bluSets + redSets) > 0 && (
+                    <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                      <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.setBreakdown}</div>
+                      {stats.setHistory.slice(0, bluSets + redSets).map((set, idx) => (
+                        <div key={idx} className="mb-3 last:mb-0">
+                          <div className="flex justify-center items-center gap-4 py-1">
+                            <span className="text-white/50 text-sm font-medium">Set {idx + 1}:</span>
+                            <span className="font-bold text-lg" style={{color: set.blu > set.red ? '#00d4ff' : 'white'}}>{set.blu}</span>
+                            <span style={{color: 'rgba(0, 212, 255, 0.5)'}}>-</span>
+                            <span className="font-bold text-lg" style={{color: set.red > set.blu ? '#4cd964' : 'white'}}>{set.red}</span>
+                          </div>
+                          {(set.bluPoints !== undefined || set.redPoints !== undefined) && (
+                            <div className="flex justify-center gap-6 text-xs mt-1">
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/40">Punti:</span>
+                                <span style={{color: '#00d4ff'}}>{set.bluPoints || 0}</span>
+                                <span className="text-white/30">-</span>
+                                <span style={{color: '#4cd964'}}>{set.redPoints || 0}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/40">Break:</span>
+                                <span style={{color: '#00d4ff'}}>{set.bluBreaks || 0}</span>
+                                <span className="text-white/30">-</span>
+                                <span style={{color: '#4cd964'}}>{set.redBreaks || 0}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 4. Punti Totali */}
                   <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
                     <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.totalPointsWon}</div>
                     <div className="flex justify-between items-center">
@@ -10406,24 +10556,63 @@
                       </div>
                     </div>
                   </div>
-                  
-                  {/* Break */}
-                  <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.breaksCompleted}</div>
-                    <div className="flex justify-between items-center">
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>{stats.bluBreaks}</div>
-                        <div className="text-white/60 text-xs">{team1Name}</div>
-                      </div>
-                      <div className="text-2xl">🔥</div>
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#4cd964'}}>{stats.redBreaks}</div>
-                        <div className="text-white/60 text-xs">{team2Name}</div>
+
+                  {/* 5. Percentuale Punti */}
+                  {(stats.bluTotalPoints + stats.redTotalPoints) > 0 && (
+                    <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                      <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.pointsPercentage}</div>
+                      <div className="flex justify-between items-center">
+                        <div className="text-center">
+                          <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>
+                            {Math.round((stats.bluTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%
+                          </div>
+                          <div className="text-white/60 text-xs">{team1Name}</div>
+                        </div>
+                        <div style={{color: '#00d4ff'}}>vs</div>
+                        <div className="text-center">
+                          <div className="font-bold text-2xl" style={{color: '#4cd964'}}>
+                            {Math.round((stats.redTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%
+                          </div>
+                          <div className="text-white/60 text-xs">{team2Name}</div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  
-                  {/* Punti consecutivi */}
+                  )}
+
+                  {/* 6. Ritmo Partita */}
+                  {stats.matchStartTime && (stats.bluTotalPoints + stats.redTotalPoints) > 0 && (() => {
+                    const endTime = stats.matchEndTime || Date.now();
+                    const elapsedMs = endTime - stats.matchStartTime;
+                    const elapsedMinutes = elapsedMs / 60000;
+                    const totalPoints = stats.bluTotalPoints + stats.redTotalPoints;
+                    const pointsPerMin = elapsedMinutes > 0 ? (totalPoints / elapsedMinutes).toFixed(1) : '-';
+                    return (
+                      <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                        <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.matchTempo}</div>
+                        <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{pointsPerMin} <span className="text-sm font-normal text-white/40">{t.pointsPerMinute}</span></div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* 7. Durata Media Game */}
+                  {stats.matchStartTime && (() => {
+                    const endTime = stats.matchEndTime || Date.now();
+                    const elapsedMs = endTime - stats.matchStartTime;
+                    const completedGames = stats.setHistory.reduce((sum, set) => sum + set.blu + set.red, 0);
+                    const currentGames = bluGames + redGames;
+                    const totalGames = completedGames + currentGames;
+                    const avgGameSeconds = totalGames > 0 ? Math.round(elapsedMs / 1000 / totalGames) : 0;
+                    const avgGameMin = Math.floor(avgGameSeconds / 60);
+                    const avgGameSec = avgGameSeconds % 60;
+                    return totalGames > 0 ? (
+                      <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                        <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.avgGameDuration}</div>
+                        <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{avgGameMin}:{avgGameSec.toString().padStart(2, '0')}</div>
+                      </div>
+                    ) : null;
+                  })()}
+
+                  {/* 8. Max Consecutivi */}
                   <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
                     <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.maxConsecutivePoints}</div>
                     <div className="flex justify-between items-center">
@@ -10438,32 +10627,20 @@
                       </div>
                     </div>
                   </div>
-                  
-                  {/* Set History - mostra solo set effettivamente giocati */}
-                  {stats.setHistory.length > 0 && (bluSets + redSets) > 0 && (
-                    <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                      <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.setResults}</div>
-                      {stats.setHistory.slice(0, bluSets + redSets).map((set, idx) => (
-                        <div key={idx} className="flex justify-center items-center gap-4 py-1">
-                          <span className="text-white/50 text-sm">Set {idx + 1}:</span>
-                          <span className="font-bold" style={{color: set.blu > set.red ? '#00d4ff' : 'white'}}>{set.blu}</span>
-                          <span style={{color: 'rgba(0, 212, 255, 0.5)'}}>-</span>
-                          <span className="font-bold" style={{color: set.red > set.blu ? '#4cd964' : 'white'}}>{set.red}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  
-                  {/* Punteggio attuale */}
-                  <div className="rounded-xl p-4 mb-4" style={{background: 'rgba(0, 212, 255, 0.08)', border: '1px solid rgba(0, 212, 255, 0.15)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.currentScore}</div>
-                    <div className="text-center">
-                      <span style={{color: '#00d4ff'}} className="font-bold">{team1Name}</span>
-                      <span className="mx-2 font-bold text-white">{bluSets} - {redSets}</span>
-                      <span style={{color: '#4cd964'}} className="font-bold">{team2Name}</span>
-                    </div>
-                    <div className="text-center text-white/50 text-sm mt-1">
-                      Game: {bluGames} - {redGames}
+
+                  {/* 9. Break Effettuati */}
+                  <div className="rounded-xl p-4 mb-4" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
+                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.breaksCompleted}</div>
+                    <div className="flex justify-between items-center">
+                      <div className="text-center">
+                        <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>{stats.bluBreaks}</div>
+                        <div className="text-white/60 text-xs">{team1Name}</div>
+                      </div>
+                      <div className="text-2xl">🔥</div>
+                      <div className="text-center">
+                        <div className="font-bold text-2xl" style={{color: '#4cd964'}}>{stats.redBreaks}</div>
+                        <div className="text-white/60 text-xs">{team2Name}</div>
+                      </div>
                     </div>
                   </div>
                   
