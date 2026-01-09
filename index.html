@@ -1635,6 +1635,589 @@
   <script type="text/babel">
     const { useState, useRef, useEffect, useCallback } = React;
 
+    // ============================================
+    // CAPACITOR PREFERENCES & LOCAL NOTIFICATIONS
+    // Persistenza che sopravvive alla reinstallazione
+    // ============================================
+
+    // Inizializza Capacitor Plugins (disponibili quando l'app gira in native container)
+    const CapacitorPreferences = window.Capacitor?.Plugins?.Preferences;
+    const CapacitorLocalNotifications = window.Capacitor?.Plugins?.LocalNotifications;
+
+    // Helper per Preferences (con fallback localStorage)
+    const Storage = {
+      async get(key) {
+        try {
+          if (CapacitorPreferences) {
+            const { value } = await CapacitorPreferences.get({ key });
+            return value;
+          }
+        } catch (e) {
+          console.warn('[Storage] Preferences fallback to localStorage:', e);
+        }
+        return localStorage.getItem(key);
+      },
+
+      async set(key, value) {
+        try {
+          if (CapacitorPreferences) {
+            await CapacitorPreferences.set({ key, value: String(value) });
+          }
+        } catch (e) {
+          console.warn('[Storage] Preferences fallback to localStorage:', e);
+        }
+        localStorage.setItem(key, String(value));
+      },
+
+      async remove(key) {
+        try {
+          if (CapacitorPreferences) {
+            await CapacitorPreferences.remove({ key });
+          }
+        } catch (e) {
+          console.warn('[Storage] Preferences remove fallback:', e);
+        }
+        localStorage.removeItem(key);
+      },
+
+      async clear() {
+        try {
+          if (CapacitorPreferences) {
+            await CapacitorPreferences.clear();
+          }
+        } catch (e) {
+          console.warn('[Storage] Preferences clear fallback:', e);
+        }
+        localStorage.clear();
+      },
+
+      // Migrazione: controlla Preferences, poi localStorage
+      async getWithMigration(key) {
+        try {
+          // Prima controlla Preferences (Keychain)
+          if (CapacitorPreferences) {
+            const { value } = await CapacitorPreferences.get({ key });
+            if (value !== null && value !== undefined) {
+              return value;
+            }
+          }
+          // Se non c'è in Preferences, controlla localStorage (migrazione)
+          const localValue = localStorage.getItem(key);
+          if (localValue !== null) {
+            // Migra a Preferences
+            if (CapacitorPreferences) {
+              await CapacitorPreferences.set({ key, value: localValue });
+              console.log(`[Storage] Migrated ${key} to Preferences`);
+            }
+            return localValue;
+          }
+          return null;
+        } catch (e) {
+          console.warn('[Storage] getWithMigration error:', e);
+          return localStorage.getItem(key);
+        }
+      }
+    };
+
+    // Helper per Local Notifications
+    const Notifications = {
+      async requestPermission() {
+        if (!CapacitorLocalNotifications) return false;
+        try {
+          const { display } = await CapacitorLocalNotifications.requestPermissions();
+          return display === 'granted';
+        } catch (e) {
+          console.warn('[Notifications] Permission error:', e);
+          return false;
+        }
+      },
+
+      async schedule(options) {
+        if (!CapacitorLocalNotifications) {
+          console.warn('[Notifications] LocalNotifications not available');
+          return;
+        }
+        try {
+          await CapacitorLocalNotifications.schedule({
+            notifications: [options]
+          });
+          console.log('[Notifications] Scheduled:', options);
+        } catch (e) {
+          console.warn('[Notifications] Schedule error:', e);
+        }
+      },
+
+      async cancel(ids) {
+        if (!CapacitorLocalNotifications) return;
+        try {
+          await CapacitorLocalNotifications.cancel({ notifications: ids.map(id => ({ id })) });
+        } catch (e) {
+          console.warn('[Notifications] Cancel error:', e);
+        }
+      }
+    };
+
+    // Testi notifica per lingua
+    const notificationTexts = {
+      it: {
+        title: "Un regalo per te! 🎁",
+        body: "Abbiamo migliorato PadelVoice Pro e ti offriamo 3 partite bonus per riprovare l'esperienza. Torna a giocare! 🎾"
+      },
+      en: {
+        title: "A gift for you! 🎁",
+        body: "We've improved PadelVoice Pro and we're offering you 3 bonus matches to try the new experience. Come back and play! 🎾"
+      },
+      es: {
+        title: "¡Un regalo para ti! 🎁",
+        body: "Hemos mejorado PadelVoice Pro y te ofrecemos 3 partidos bonus para probar la nueva experiencia. ¡Vuelve a jugar! 🎾"
+      },
+      fr: {
+        title: "Un cadeau pour toi! 🎁",
+        body: "Nous avons amélioré PadelVoice Pro et nous t'offrons 3 matchs bonus pour réessayer l'expérience. Reviens jouer! 🎾"
+      },
+      pt: {
+        title: "Um presente para você! 🎁",
+        body: "Melhoramos o PadelVoice Pro e oferecemos 3 partidas bônus para experimentar novamente. Volte a jogar! 🎾"
+      },
+      de: {
+        title: "Ein Geschenk für dich! 🎁",
+        body: "Wir haben PadelVoice Pro verbessert und bieten dir 3 Bonusspiele an. Komm zurück und spiel! 🎾"
+      },
+      fi: {
+        title: "Lahja sinulle! 🎁",
+        body: "Olemme parantaneet PadelVoice Prota ja tarjoamme sinulle 3 bonusottelua. Tule takaisin pelaamaan! 🎾"
+      }
+    };
+
+    // Testi messaggio benvenuto (quando clicca notifica)
+    const welcomeBackTexts = {
+      it: {
+        title: "Bentornato! 🎾",
+        subtitle: "Ti abbiamo riservato un'opportunità speciale",
+        message: "Abbiamo lavorato duramente per migliorare PadelVoice Pro e vogliamo darti una seconda possibilità di provare l'app.",
+        offer: "Completa un breve sondaggio (4 domande) e riceverai 3 partite bonus gratuite!",
+        button: "Inizia il sondaggio"
+      },
+      en: {
+        title: "Welcome back! 🎾",
+        subtitle: "We have a special opportunity for you",
+        message: "We've worked hard to improve PadelVoice Pro and want to give you a second chance to try the app.",
+        offer: "Complete a short survey (4 questions) and get 3 free bonus matches!",
+        button: "Start survey"
+      },
+      es: {
+        title: "¡Bienvenido de nuevo! 🎾",
+        subtitle: "Tenemos una oportunidad especial para ti",
+        message: "Hemos trabajado duro para mejorar PadelVoice Pro y queremos darte una segunda oportunidad.",
+        offer: "¡Completa una breve encuesta (4 preguntas) y recibe 3 partidos bonus gratis!",
+        button: "Comenzar encuesta"
+      },
+      fr: {
+        title: "Bon retour! 🎾",
+        subtitle: "Nous avons une opportunité spéciale pour toi",
+        message: "Nous avons travaillé dur pour améliorer PadelVoice Pro et voulons te donner une seconde chance.",
+        offer: "Complète un court sondage (4 questions) et reçois 3 matchs bonus gratuits!",
+        button: "Commencer le sondage"
+      },
+      pt: {
+        title: "Bem-vindo de volta! 🎾",
+        subtitle: "Temos uma oportunidade especial para você",
+        message: "Trabalhamos duro para melhorar o PadelVoice Pro e queremos te dar uma segunda chance.",
+        offer: "Complete uma pesquisa rápida (4 perguntas) e ganhe 3 partidas bônus grátis!",
+        button: "Iniciar pesquisa"
+      },
+      de: {
+        title: "Willkommen zurück! 🎾",
+        subtitle: "Wir haben ein besonderes Angebot für dich",
+        message: "Wir haben hart gearbeitet, um PadelVoice Pro zu verbessern und möchten dir eine zweite Chance geben.",
+        offer: "Fülle eine kurze Umfrage aus (4 Fragen) und erhalte 3 kostenlose Bonusspiele!",
+        button: "Umfrage starten"
+      },
+      fi: {
+        title: "Tervetuloa takaisin! 🎾",
+        subtitle: "Meillä on sinulle erikoistarjous",
+        message: "Olemme työskennelleet kovasti parantaaksemme PadelVoice Prota ja haluamme antaa sinulle toisen mahdollisuuden.",
+        offer: "Täytä lyhyt kysely (4 kysymystä) ja saat 3 ilmaista bonusottelua!",
+        button: "Aloita kysely"
+      }
+    };
+
+    // Testi popup promozione urgenza (prezzi dinamici da StoreKit)
+    const promoPopupTexts = {
+      it: {
+        badge: "🚀 OFFERTA LANCIO",
+        priceLabel: "Prezzo speciale",
+        ending: "per un tempo limitato!",
+        urgency: "⏰ Approfitta ora dell'offerta!",
+        buyButton: "🎁 ACQUISTA ORA",
+        later: "Più tardi"
+      },
+      en: {
+        badge: "🚀 LAUNCH OFFER",
+        priceLabel: "Special price",
+        ending: "for a limited time!",
+        urgency: "⏰ Get it now while it lasts!",
+        buyButton: "🎁 BUY NOW",
+        later: "Later"
+      },
+      es: {
+        badge: "🚀 OFERTA DE LANZAMIENTO",
+        priceLabel: "Precio especial",
+        ending: "¡por tiempo limitado!",
+        urgency: "⏰ ¡Aprovecha la oferta ahora!",
+        buyButton: "🎁 COMPRAR AHORA",
+        later: "Más tarde"
+      },
+      fr: {
+        badge: "🚀 OFFRE DE LANCEMENT",
+        priceLabel: "Prix spécial",
+        ending: "pour une durée limitée!",
+        urgency: "⏰ Profitez de l'offre maintenant!",
+        buyButton: "🎁 ACHETER",
+        later: "Plus tard"
+      },
+      pt: {
+        badge: "🚀 OFERTA DE LANÇAMENTO",
+        priceLabel: "Preço especial",
+        ending: "por tempo limitado!",
+        urgency: "⏰ Aproveite a oferta agora!",
+        buyButton: "🎁 COMPRAR AGORA",
+        later: "Mais tarde"
+      },
+      de: {
+        badge: "🚀 EINFÜHRUNGSANGEBOT",
+        priceLabel: "Sonderpreis",
+        ending: "für begrenzte Zeit!",
+        urgency: "⏰ Jetzt das Angebot nutzen!",
+        buyButton: "🎁 JETZT KAUFEN",
+        later: "Später"
+      },
+      fi: {
+        badge: "🚀 LANSEERAUSTARJOUS",
+        priceLabel: "Erikoishinta",
+        ending: "rajoitetun ajan!",
+        urgency: "⏰ Tartu tarjoukseen nyt!",
+        buyButton: "🎁 OSTA NYT",
+        later: "Myöhemmin"
+      }
+    };
+
+    // Testi popup antitruffa (undo abuse)
+    const abusePopupTexts = {
+      it: {
+        message: "È stato rilevato un comportamento non corretto. La partita viene considerata terminata e scalata dalla prova gratuita.",
+        okButton: "Torna alla Home"
+      },
+      en: {
+        message: "Incorrect behavior has been detected. The match is considered finished and deducted from your free trial.",
+        okButton: "Back to Home"
+      },
+      es: {
+        message: "Se ha detectado un comportamiento incorrecto. El partido se considera terminado y se descuenta de la prueba gratuita.",
+        okButton: "Volver al Inicio"
+      },
+      fr: {
+        message: "Un comportement incorrect a été détecté. Le match est considéré comme terminé et déduit de votre essai gratuit.",
+        okButton: "Retour à l'Accueil"
+      },
+      pt: {
+        message: "Foi detectado um comportamento incorreto. A partida é considerada encerrada e descontada do período de teste gratuito.",
+        okButton: "Voltar ao Início"
+      },
+      de: {
+        message: "Es wurde ein falsches Verhalten erkannt. Das Spiel gilt als beendet und wird von Ihrer kostenlosen Testversion abgezogen.",
+        okButton: "Zurück zur Startseite"
+      },
+      fi: {
+        message: "Väärä käytös havaittu. Ottelu katsotaan päättyneeksi ja vähennetään ilmaisesta kokeilujaksostasi.",
+        okButton: "Takaisin Alkuun"
+      }
+    };
+
+    // Traduzioni sondaggio
+    const surveyTranslations = {
+      it: {
+        title: "Aiutaci a migliorare 💬",
+        subtitle: "Rispondi a 4 brevi domande e ricevi 3 partite bonus gratuite!",
+        question: "Domanda",
+        of: "di",
+        q1: "Come ti è sembrata l'app?",
+        q1_1: "Pessima", q1_2: "Scarsa", q1_3: "Sufficiente", q1_4: "Buona", q1_5: "Ottima",
+        q2: "Cosa potrebbe essere migliorato?",
+        q2_opts: [
+          "Il riconoscimento vocale non capiva i comandi",
+          "L'interfaccia è confusa",
+          "Non capivo come funzionava",
+          "L'app era lenta o si bloccava",
+          "Le voci/suoni non mi piacevano",
+          "Mancano funzionalità che volevo",
+          "Altro"
+        ],
+        q3: "Hai riscontrato problemi tecnici?",
+        q3_yes: "Sì", q3_no: "No",
+        q3_desc: "Descrivi brevemente il problema:",
+        q4: "Perché non hai acquistato premium?",
+        q4_opts: [
+          "Prezzo troppo alto",
+          "Voglio provare ancora prima di decidere",
+          "Non gioco abbastanza a padel",
+          "Ho trovato un'altra app",
+          "L'app non funzionava bene",
+          "Non ho capito cosa offre il premium",
+          "Altro"
+        ],
+        next: "Avanti",
+        back: "Indietro",
+        submit: "Invia e ricevi il bonus 🎁",
+        thanks: "Grazie per il feedback! 🎁",
+        bonusMsg: "Ecco le tue 3 partite bonus!",
+        otherPlaceholder: "Specifica...",
+        missingFeaturesPlaceholder: "Quali funzionalità vorresti?",
+        required: "Campo obbligatorio",
+        selectAtLeastOne: "Seleziona almeno un'opzione"
+      },
+      en: {
+        title: "Help us improve 💬",
+        subtitle: "Answer 4 quick questions and get 3 free bonus matches!",
+        question: "Question",
+        of: "of",
+        q1: "How did you like the app?",
+        q1_1: "Terrible", q1_2: "Poor", q1_3: "Fair", q1_4: "Good", q1_5: "Excellent",
+        q2: "What could be improved?",
+        q2_opts: [
+          "Voice recognition didn't understand commands",
+          "The interface is confusing",
+          "I didn't understand how it worked",
+          "The app was slow or crashed",
+          "I didn't like the voices/sounds",
+          "Missing features I wanted",
+          "Other"
+        ],
+        q3: "Did you experience technical problems?",
+        q3_yes: "Yes", q3_no: "No",
+        q3_desc: "Briefly describe the problem:",
+        q4: "Why didn't you purchase premium?",
+        q4_opts: [
+          "Price too high",
+          "Want to try more before deciding",
+          "I don't play padel enough",
+          "Found another app",
+          "The app didn't work well",
+          "Didn't understand what premium offers",
+          "Other"
+        ],
+        next: "Next",
+        back: "Back",
+        submit: "Submit and get bonus 🎁",
+        thanks: "Thanks for your feedback! 🎁",
+        bonusMsg: "Here are your 3 bonus matches!",
+        otherPlaceholder: "Specify...",
+        missingFeaturesPlaceholder: "Which features would you like?",
+        required: "Required field",
+        selectAtLeastOne: "Select at least one option"
+      },
+      es: {
+        title: "Ayúdanos a mejorar 💬",
+        subtitle: "¡Responde 4 preguntas cortas y recibe 3 partidos bonus gratis!",
+        question: "Pregunta",
+        of: "de",
+        q1: "¿Qué te pareció la app?",
+        q1_1: "Pésima", q1_2: "Mala", q1_3: "Regular", q1_4: "Buena", q1_5: "Excelente",
+        q2: "¿Qué podría mejorarse?",
+        q2_opts: [
+          "El reconocimiento de voz no entendía los comandos",
+          "La interfaz es confusa",
+          "No entendía cómo funcionaba",
+          "La app era lenta o se bloqueaba",
+          "No me gustaban las voces/sonidos",
+          "Faltan funciones que quería",
+          "Otro"
+        ],
+        q3: "¿Tuviste problemas técnicos?",
+        q3_yes: "Sí", q3_no: "No",
+        q3_desc: "Describe brevemente el problema:",
+        q4: "¿Por qué no compraste premium?",
+        q4_opts: [
+          "Precio demasiado alto",
+          "Quiero probar más antes de decidir",
+          "No juego suficiente pádel",
+          "Encontré otra app",
+          "La app no funcionaba bien",
+          "No entendí qué ofrece premium",
+          "Otro"
+        ],
+        next: "Siguiente",
+        back: "Atrás",
+        submit: "Enviar y recibir bonus 🎁",
+        thanks: "¡Gracias por tu feedback! 🎁",
+        bonusMsg: "¡Aquí están tus 3 partidos bonus!",
+        otherPlaceholder: "Especifica...",
+        missingFeaturesPlaceholder: "¿Qué funcionalidades te gustaría?",
+        required: "Campo obligatorio",
+        selectAtLeastOne: "Selecciona al menos una opción"
+      },
+      fr: {
+        title: "Aidez-nous à améliorer 💬",
+        subtitle: "Répondez à 4 questions rapides et recevez 3 matchs bonus gratuits!",
+        question: "Question",
+        of: "sur",
+        q1: "Comment avez-vous trouvé l'app?",
+        q1_1: "Terrible", q1_2: "Mauvaise", q1_3: "Passable", q1_4: "Bonne", q1_5: "Excellente",
+        q2: "Qu'est-ce qui pourrait être amélioré?",
+        q2_opts: [
+          "La reconnaissance vocale ne comprenait pas les commandes",
+          "L'interface est confuse",
+          "Je ne comprenais pas comment ça marchait",
+          "L'app était lente ou plantait",
+          "Je n'aimais pas les voix/sons",
+          "Il manque des fonctionnalités que je voulais",
+          "Autre"
+        ],
+        q3: "Avez-vous rencontré des problèmes techniques?",
+        q3_yes: "Oui", q3_no: "Non",
+        q3_desc: "Décrivez brièvement le problème:",
+        q4: "Pourquoi n'avez-vous pas acheté premium?",
+        q4_opts: [
+          "Prix trop élevé",
+          "Je veux essayer plus avant de décider",
+          "Je ne joue pas assez au padel",
+          "J'ai trouvé une autre app",
+          "L'app ne fonctionnait pas bien",
+          "Je n'ai pas compris ce qu'offre premium",
+          "Autre"
+        ],
+        next: "Suivant",
+        back: "Retour",
+        submit: "Envoyer et recevoir le bonus 🎁",
+        thanks: "Merci pour vos commentaires! 🎁",
+        bonusMsg: "Voici vos 3 matchs bonus!",
+        otherPlaceholder: "Précisez...",
+        missingFeaturesPlaceholder: "Quelles fonctionnalités souhaitez-vous?",
+        required: "Champ obligatoire",
+        selectAtLeastOne: "Sélectionnez au moins une option"
+      },
+      pt: {
+        title: "Ajude-nos a melhorar 💬",
+        subtitle: "Responda 4 perguntas rápidas e ganhe 3 partidas bônus grátis!",
+        question: "Pergunta",
+        of: "de",
+        q1: "O que achou do app?",
+        q1_1: "Péssimo", q1_2: "Ruim", q1_3: "Regular", q1_4: "Bom", q1_5: "Excelente",
+        q2: "O que poderia ser melhorado?",
+        q2_opts: [
+          "O reconhecimento de voz não entendia os comandos",
+          "A interface é confusa",
+          "Não entendia como funcionava",
+          "O app era lento ou travava",
+          "Não gostei das vozes/sons",
+          "Faltam funcionalidades que eu queria",
+          "Outro"
+        ],
+        q3: "Você teve problemas técnicos?",
+        q3_yes: "Sim", q3_no: "Não",
+        q3_desc: "Descreva brevemente o problema:",
+        q4: "Por que não comprou premium?",
+        q4_opts: [
+          "Preço muito alto",
+          "Quero experimentar mais antes de decidir",
+          "Não jogo padel suficiente",
+          "Encontrei outro app",
+          "O app não funcionava bem",
+          "Não entendi o que o premium oferece",
+          "Outro"
+        ],
+        next: "Próximo",
+        back: "Voltar",
+        submit: "Enviar e receber bônus 🎁",
+        thanks: "Obrigado pelo feedback! 🎁",
+        bonusMsg: "Aqui estão suas 3 partidas bônus!",
+        otherPlaceholder: "Especifique...",
+        missingFeaturesPlaceholder: "Quais funcionalidades você gostaria?",
+        required: "Campo obrigatório",
+        selectAtLeastOne: "Selecione pelo menos uma opção"
+      },
+      de: {
+        title: "Hilf uns zu verbessern 💬",
+        subtitle: "Beantworte 4 kurze Fragen und erhalte 3 Bonusspiele gratis!",
+        question: "Frage",
+        of: "von",
+        q1: "Wie hat dir die App gefallen?",
+        q1_1: "Schrecklich", q1_2: "Schlecht", q1_3: "Mittelmäßig", q1_4: "Gut", q1_5: "Ausgezeichnet",
+        q2: "Was könnte verbessert werden?",
+        q2_opts: [
+          "Die Spracherkennung verstand die Befehle nicht",
+          "Die Oberfläche ist verwirrend",
+          "Ich verstand nicht, wie es funktioniert",
+          "Die App war langsam oder stürzte ab",
+          "Die Stimmen/Töne gefielen mir nicht",
+          "Es fehlen Funktionen, die ich wollte",
+          "Andere"
+        ],
+        q3: "Hattest du technische Probleme?",
+        q3_yes: "Ja", q3_no: "Nein",
+        q3_desc: "Beschreibe kurz das Problem:",
+        q4: "Warum hast du Premium nicht gekauft?",
+        q4_opts: [
+          "Preis zu hoch",
+          "Möchte mehr ausprobieren bevor ich entscheide",
+          "Ich spiele nicht genug Padel",
+          "Habe eine andere App gefunden",
+          "Die App funktionierte nicht gut",
+          "Verstand nicht, was Premium bietet",
+          "Andere"
+        ],
+        next: "Weiter",
+        back: "Zurück",
+        submit: "Absenden und Bonus erhalten 🎁",
+        thanks: "Danke für dein Feedback! 🎁",
+        bonusMsg: "Hier sind deine 3 Bonusspiele!",
+        otherPlaceholder: "Spezifiziere...",
+        missingFeaturesPlaceholder: "Welche Funktionen wünschst du dir?",
+        required: "Pflichtfeld",
+        selectAtLeastOne: "Wähle mindestens eine Option"
+      },
+      fi: {
+        title: "Auta meitä parantamaan 💬",
+        subtitle: "Vastaa 4 lyhyeen kysymykseen ja saat 3 ilmaista bonusottelua!",
+        question: "Kysymys",
+        of: "/",
+        q1: "Mitä pidit sovelluksesta?",
+        q1_1: "Kauhea", q1_2: "Huono", q1_3: "Kohtalainen", q1_4: "Hyvä", q1_5: "Erinomainen",
+        q2: "Mitä voitaisiin parantaa?",
+        q2_opts: [
+          "Puheentunnistus ei ymmärtänyt komentoja",
+          "Käyttöliittymä on sekava",
+          "En ymmärtänyt miten se toimii",
+          "Sovellus oli hidas tai kaatui",
+          "En pitänyt äänistä/äänteistä",
+          "Puuttuu toimintoja joita halusin",
+          "Muu"
+        ],
+        q3: "Oliko sinulla teknisiä ongelmia?",
+        q3_yes: "Kyllä", q3_no: "Ei",
+        q3_desc: "Kuvaile lyhyesti ongelma:",
+        q4: "Miksi et ostanut premiumia?",
+        q4_opts: [
+          "Hinta liian korkea",
+          "Haluan kokeilla enemmän ennen päätöstä",
+          "En pelaa tarpeeksi padelia",
+          "Löysin toisen sovelluksen",
+          "Sovellus ei toiminut hyvin",
+          "En ymmärtänyt mitä premium tarjoaa",
+          "Muu"
+        ],
+        next: "Seuraava",
+        back: "Takaisin",
+        submit: "Lähetä ja saa bonus 🎁",
+        thanks: "Kiitos palautteestasi! 🎁",
+        bonusMsg: "Tässä ovat 3 bonusotteluasi!",
+        otherPlaceholder: "Tarkenna...",
+        missingFeaturesPlaceholder: "Mitä toimintoja haluaisit?",
+        required: "Pakollinen kenttä",
+        selectAtLeastOne: "Valitse vähintään yksi vaihtoehto"
+      }
+    };
+
     function PadelScorer() {
       // ===========================================
       // SCHERMATA
@@ -1732,9 +2315,33 @@
         return localStorage.getItem('isPremium') === 'true';
       });
       const [showPaywall, setShowPaywall] = useState(false);
+      const [dynamicPrice, setDynamicPrice] = useState(null); // null = prezzo non ancora caricato
       const [showTrialMessage, setShowTrialMessage] = useState(false);
       const [trialMessageType, setTrialMessageType] = useState('');
       const FREE_MATCHES_LIMIT = 3;
+
+      // ============================================
+      // SISTEMA RE-ENGAGEMENT
+      // ============================================
+      const [bonusAlreadyGiven, setBonusAlreadyGiven] = useState(false);
+      const [surveyCompleted, setSurveyCompleted] = useState(false);
+      const [thirdMatchDate, setThirdMatchDate] = useState(null);
+      const [showSurvey, setShowSurvey] = useState(false);
+      const [surveyStep, setSurveyStep] = useState(0);
+      const [surveyAnswers, setSurveyAnswers] = useState({
+        rating: 0,
+        improvements: [],
+        improvementsOther: '',
+        missingFeaturesText: '',
+        technicalProblems: null,
+        technicalDescription: '',
+        whyNotPremium: [],
+        whyNotPremiumOther: ''
+      });
+      const [showBonusConfirm, setShowBonusConfirm] = useState(false);
+      const [showWelcomeBack, setShowWelcomeBack] = useState(false);
+      const [showPromoPopup, setShowPromoPopup] = useState(false);
+      const [storageInitialized, setStorageInitialized] = useState(false);
       
       // Tutorial first launch
       const [showTutorial, setShowTutorial] = useState(() => {
@@ -1783,6 +2390,9 @@
       const [showLanguagePanel, setShowLanguagePanel] = useState(false);
       const [history, setHistory] = useState([]);
       const [consecutiveUndos, setConsecutiveUndos] = useState(0); // Limita annulla a max 2 consecutivi
+      const [showAbusePopup, setShowAbusePopup] = useState(false); // Popup antitruffa
+      const [matchCountedAsUsed, setMatchCountedAsUsed] = useState(false); // Flag per contare partita come usata
+      const UNDO_ABUSE_LIMIT = 15; // Limite undo consecutivi per utenti free
       const [isListening, setIsListening] = useState(false);
       const [lastCommand, setLastCommand] = useState('');
       const [matchStatus, setMatchStatus] = useState('');
@@ -1801,9 +2411,12 @@
       const team2NameRef = useRef(team2Name);
       const historyRef = useRef(history);
       const consecutiveUndosRef = useRef(consecutiveUndos);
+      const showAbusePopupRef = useRef(showAbusePopup);
+      const matchCountedAsUsedRef = useRef(matchCountedAsUsed);
       const selectedVoiceRef = useRef(selectedVoice);
       const languageRef = useRef(language);
       const isListeningRef = useRef(isListening);
+      const isAutoRestartRef = useRef(false); // Flag per restart automatico microfono (no suono)
       const playersRef = useRef(players);
       const serviceOrderRef = useRef(serviceOrder);
       const showThirdSetOptionRef = useRef(showThirdSetOption);
@@ -1818,13 +2431,326 @@
       useEffect(() => { historyRef.current = history; }, [history]);
       useEffect(() => { selectedVoiceRef.current = selectedVoice; }, [selectedVoice]);
       useEffect(() => { languageRef.current = language; }, [language]);
+
+      // Quando cambia lingua, aggiorna il riconoscimento vocale nativo
+      useEffect(() => {
+        if (window.NativeSpeech && window.NativeSpeech.isAvailable) {
+          console.log('🗣️ Language changed to:', language, '- updating native speech');
+          window.NativeSpeech.setLanguage(language);
+
+          // Se sta già ascoltando, riavvia con la nuova lingua
+          if (isListeningRef.current) {
+            console.log('🗣️ Restarting native speech with new language:', language);
+            window.NativeSpeech.stop();
+            setTimeout(() => {
+              window.NativeSpeech.start(language);
+            }, 300);
+          }
+        }
+      }, [language]);
+
       useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
       useEffect(() => { playersRef.current = players; }, [players]);
       useEffect(() => { serviceOrderRef.current = serviceOrder; }, [serviceOrder]);
       useEffect(() => { showThirdSetOptionRef.current = showThirdSetOption; }, [showThirdSetOption]);
       useEffect(() => { pendingMatchWinnerRef.current = pendingMatchWinner; }, [pendingMatchWinner]);
       useEffect(() => { consecutiveUndosRef.current = consecutiveUndos; }, [consecutiveUndos]);
+      useEffect(() => { showAbusePopupRef.current = showAbusePopup; }, [showAbusePopup]);
+      useEffect(() => { matchCountedAsUsedRef.current = matchCountedAsUsed; }, [matchCountedAsUsed]);
       useEffect(() => { matchTypeRef.current = matchType; }, [matchType]);
+
+      // ============================================
+      // INIZIALIZZAZIONE RE-ENGAGEMENT SYSTEM
+      // Migrazione localStorage -> Preferences e check sondaggio
+      // ============================================
+      useEffect(() => {
+        const initReengagement = async () => {
+          try {
+            // Migra dati critici da localStorage a Preferences
+            const savedMatchesPlayed = await Storage.getWithMigration('matchesPlayed');
+            const savedIsPremium = await Storage.getWithMigration('isPremium');
+            const savedBonusGiven = await Storage.getWithMigration('bonusAlreadyGiven');
+            const savedSurveyDone = await Storage.getWithMigration('surveyCompleted');
+            const savedThirdMatchDate = await Storage.getWithMigration('thirdMatchDate');
+
+            // Aggiorna stati
+            if (savedMatchesPlayed) setMatchesPlayed(parseInt(savedMatchesPlayed, 10));
+            if (savedIsPremium === 'true') setIsPremium(true);
+            if (savedBonusGiven === 'true') setBonusAlreadyGiven(true);
+            if (savedSurveyDone === 'true') setSurveyCompleted(true);
+            if (savedThirdMatchDate) setThirdMatchDate(parseInt(savedThirdMatchDate, 10));
+
+            // Controlla se mostrare il sondaggio
+            const matches = savedMatchesPlayed ? parseInt(savedMatchesPlayed, 10) : 0;
+            const premium = savedIsPremium === 'true';
+            const bonusGiven = savedBonusGiven === 'true';
+            const surveyDone = savedSurveyDone === 'true';
+            const thirdDate = savedThirdMatchDate ? parseInt(savedThirdMatchDate, 10) : null;
+
+            // Condizioni per mostrare sondaggio:
+            // - matchesPlayed >= 3
+            // - NON premium
+            // - bonus NON già dato
+            // - survey NON già completato
+            // - sono passati almeno 7 giorni da thirdMatchDate
+            if (matches >= 3 && !premium && !bonusGiven && !surveyDone && thirdDate) {
+              const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+              const now = Date.now();
+              if (now - thirdDate >= sevenDaysMs) {
+                console.log('[ReEngagement] Showing survey - 7 days passed');
+                setShowSurvey(true);
+              }
+            }
+
+            // Condizioni per mostrare popup promo urgenza:
+            // - matchesPlayed >= 1 && matchesPlayed < 3 (ha giocato almeno 1 partita ma non ha finito le 3 gratis)
+            // - NON premium
+            // - ultima volta mostrato > 24 ore fa (o mai mostrato)
+            const lastPromoShown = await Storage.get('lastPromoShown');
+            const lastPromoTimestamp = lastPromoShown ? parseInt(lastPromoShown, 10) : 0;
+            const oneDayMs = 24 * 60 * 60 * 1000;
+            const now = Date.now();
+
+            if (matches >= 1 && matches < 3 && !premium && (now - lastPromoTimestamp >= oneDayMs)) {
+              console.log('[Promo] Showing urgency popup - matches:', matches);
+              // Delay per far vedere prima la schermata
+              setTimeout(() => {
+                setShowPromoPopup(true);
+              }, 1000);
+              // Salva timestamp
+              await Storage.set('lastPromoShown', now.toString());
+            }
+
+            setStorageInitialized(true);
+            console.log('[ReEngagement] Initialized:', { matches, premium, bonusGiven, surveyDone, thirdDate });
+          } catch (e) {
+            console.error('[ReEngagement] Init error:', e);
+            setStorageInitialized(true);
+          }
+        };
+
+        initReengagement();
+
+        // Listener globale per acquisti da nativo (StoreKit)
+        // Il codice Swift può chiamare: window.dispatchEvent(new Event('premiumPurchased'))
+        const handlePremiumPurchased = async () => {
+          console.log('[Premium] Purchase completed from native');
+          setIsPremium(true);
+          localStorage.setItem('isPremium', 'true');
+          await Storage.set('isPremium', 'true');
+          setShowPaywall(false);
+        };
+        window.addEventListener('premiumPurchased', handlePremiumPurchased);
+
+        // Esponi anche funzione globale per chiamata diretta da Swift
+        window.onPremiumPurchased = handlePremiumPurchased;
+
+        // Callback per ricevere il prezzo dinamico da Swift (StoreKit)
+        window.onProductPriceLoaded = (price) => {
+          console.log('[Premium] Dynamic price received from StoreKit:', price);
+          setDynamicPrice(price);
+        };
+
+        // Controlla se il prezzo è già stato caricato (timing issue)
+        if (window.storeKitPrice) {
+          console.log('[Premium] Found storeKitPrice on mount:', window.storeKitPrice);
+          setDynamicPrice(window.storeKitPrice);
+        }
+
+        // Ricontrolla dopo 1 secondo (il prodotto potrebbe caricarsi dopo)
+        setTimeout(() => {
+          if (window.storeKitPrice) {
+            console.log('[Premium] Found storeKitPrice after delay:', window.storeKitPrice);
+            setDynamicPrice(window.storeKitPrice);
+          }
+        }, 1000);
+
+        // Funzione globale per gestire click su notifica (chiamata da Swift)
+        window.onNotificationClicked = (notificationId) => {
+          console.log('[ReEngagement] onNotificationClicked called with ID:', notificationId, 'type:', typeof notificationId);
+          // Accetta sia 1001 che qualsiasi notifica di re-engagement
+          const id = parseInt(notificationId, 10);
+          if (id === 1001 || id === 9999) {
+            console.log('[ReEngagement] Showing WelcomeBack modal');
+            setShowWelcomeBack(true);
+          }
+        };
+
+        // Listener per click sulla notifica di re-engagement
+        let notificationClickListener = null;
+        const setupNotificationListener = async () => {
+          try {
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications) {
+              const { LocalNotifications } = window.Capacitor.Plugins;
+
+              // Listener per click mentre app è in background
+              notificationClickListener = await LocalNotifications.addListener('localNotificationActionPerformed', (notification) => {
+                console.log('[ReEngagement] Notification clicked:', notification);
+                // Se è la notifica di re-engagement (ID 1001), mostra il messaggio di benvenuto
+                if (notification.notification && notification.notification.id === 1001) {
+                  // Usa setTimeout per assicurarsi che React sia pronto
+                  setTimeout(() => {
+                    setShowWelcomeBack(true);
+                  }, 100);
+                }
+              });
+
+              // Controlla se l'app è stata avviata da una notifica (cold start)
+              // Salva flag in sessionStorage quando notifica viene cliccata
+              const launchFlag = sessionStorage.getItem('launchedFromNotification');
+              if (launchFlag === '1001') {
+                sessionStorage.removeItem('launchedFromNotification');
+                setTimeout(() => {
+                  setShowWelcomeBack(true);
+                }, 500);
+              }
+            }
+          } catch (e) {
+            console.log('[ReEngagement] Notification listener not available:', e);
+          }
+        };
+
+        // Setup con piccolo delay per assicurare che React sia montato
+        setTimeout(setupNotificationListener, 200);
+
+        return () => {
+          window.removeEventListener('premiumPurchased', handlePremiumPurchased);
+          delete window.onPremiumPurchased;
+          if (notificationClickListener) {
+            notificationClickListener.remove();
+          }
+        };
+      }, []);
+
+      // ============================================
+      // FUNZIONE: Programma notifica 7 giorni
+      // ============================================
+      const scheduleReengagementNotification = useCallback(async (lang) => {
+        const notifText = notificationTexts[lang] || notificationTexts.it;
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+        // Richiedi permessi
+        await Notifications.requestPermission();
+
+        // Cancella eventuali notifiche precedenti
+        await Notifications.cancel([1001]);
+
+        // Programma nuova notifica
+        await Notifications.schedule({
+          id: 1001,
+          title: notifText.title,
+          body: notifText.body,
+          schedule: { at: new Date(Date.now() + sevenDaysMs) },
+          sound: 'default',
+          actionTypeId: 'REENGAGEMENT'
+        });
+
+        console.log('[ReEngagement] Notification scheduled for 7 days');
+      }, []);
+
+      // ============================================
+      // FUNZIONE: Gestione fine 3a partita
+      // ============================================
+      const handleThirdMatchCompleted = useCallback(async () => {
+        if (isPremium || bonusAlreadyGiven) return;
+
+        const now = Date.now();
+        setThirdMatchDate(now);
+        await Storage.set('thirdMatchDate', now.toString());
+
+        // Programma notifica
+        await scheduleReengagementNotification(language);
+
+        console.log('[ReEngagement] Third match completed, notification scheduled');
+      }, [isPremium, bonusAlreadyGiven, language, scheduleReengagementNotification]);
+
+      // ============================================
+      // FUNZIONE: Invia sondaggio e assegna bonus
+      // ============================================
+      const submitSurvey = useCallback(async () => {
+        try {
+          // Prepara risposte sondaggio per salvataggio locale
+          const responses = {
+            ...surveyAnswers,
+            timestamp: Date.now(),
+            language: language,
+            matchesPlayedAtSurvey: matchesPlayed
+          };
+          await Storage.set('surveyResponses', JSON.stringify(responses));
+
+          // Prepara le etichette leggibili per Google Sheets
+          const q2Labels = surveyTranslations[language]?.q2_opts || surveyTranslations.en.q2_opts;
+          const q4Labels = surveyTranslations[language]?.q4_opts || surveyTranslations.en.q4_opts;
+
+          const improvementsList = surveyAnswers.improvements
+            .map(idx => {
+              let label = q2Labels[idx];
+              if (idx === 5 && surveyAnswers.missingFeaturesText) {
+                label += `: "${surveyAnswers.missingFeaturesText}"`;
+              }
+              if (idx === 6 && surveyAnswers.improvementsOther) {
+                label += `: "${surveyAnswers.improvementsOther}"`;
+              }
+              return label;
+            })
+            .join(', ');
+
+          const whyNotPremiumList = surveyAnswers.whyNotPremium
+            .map(idx => {
+              let label = q4Labels[idx];
+              if (idx === 6 && surveyAnswers.whyNotPremiumOther) {
+                label += `: "${surveyAnswers.whyNotPremiumOther}"`;
+              }
+              return label;
+            })
+            .join(', ');
+
+          // Invia a Google Sheets (silenzioso, automatico)
+          const googleSheetsUrl = 'https://script.google.com/macros/s/AKfycbzCzzyY0UsTDcn2mDyAabqCbFXY7A5OoF0C8a4cIrwDONnNmSAdUxhdO2LnBKyMdBAC/exec';
+
+          try {
+            await fetch(googleSheetsUrl, {
+              method: 'POST',
+              mode: 'no-cors', // Google Apps Script richiede no-cors
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                language: language.toUpperCase(),
+                rating: surveyAnswers.rating,
+                improvements: improvementsList || 'Nessuna selezione',
+                technicalProblems: surveyAnswers.technicalProblems === true ? 'SI' : surveyAnswers.technicalProblems === false ? 'NO' : 'Non risposto',
+                technicalDescription: surveyAnswers.technicalDescription || '',
+                whyNotPremium: whyNotPremiumList || 'Nessuna selezione'
+              })
+            });
+            console.log('[Survey] Data sent to Google Sheets');
+          } catch (sheetError) {
+            console.log('[Survey] Google Sheets error (data saved locally):', sheetError);
+          }
+
+          // Marca sondaggio completato
+          await Storage.set('surveyCompleted', 'true');
+          setSurveyCompleted(true);
+
+          // Assegna bonus
+          await Storage.set('bonusAlreadyGiven', 'true');
+          setBonusAlreadyGiven(true);
+
+          // Reset matchesPlayed per dare 3 nuove partite
+          await Storage.set('matchesPlayed', '0');
+          setMatchesPlayed(0);
+
+          // Chiudi sondaggio e mostra conferma
+          setShowSurvey(false);
+          setShowBonusConfirm(true);
+
+          // Nascondi conferma dopo 3 secondi
+          setTimeout(() => setShowBonusConfirm(false), 3000);
+
+          console.log('[ReEngagement] Survey submitted, bonus granted');
+        } catch (e) {
+          console.error('[ReEngagement] Submit survey error:', e);
+        }
+      }, [surveyAnswers, language, matchesPlayed]);
 
       // Fumetto informativo per Name Editor - gestito interamente da CSS
       useEffect(() => {
@@ -2179,7 +3105,7 @@
       }, [isPremium, matchesPlayed]);
 
       // Funzione per confermare tipo partita e iniziare
-      const confirmMatchType = useCallback((type) => {
+      const confirmMatchType = useCallback(async (type) => {
         setShowMatchTypeSelector(false);
         setMatchType(type);
         localStorage.setItem('matchType', type);
@@ -2195,9 +3121,12 @@
           } else if (newCount === 3) {
             setTrialMessageType('last_one');
             setShowTrialMessage(true);
+            // Chiama handleThirdMatchCompleted per programmare notifica 7 giorni
+            await handleThirdMatchCompleted();
           }
           setMatchesPlayed(newCount);
-          localStorage.setItem('matchesPlayed', newCount.toString());
+          // Usa Storage per persistenza Keychain
+          await Storage.set('matchesPlayed', newCount.toString());
         }
 
         setGameState({
@@ -2214,13 +3143,17 @@
         setMatchDuration('00:00');
         setIsMatchFinished(false);
         setHasMatchStarted(true);
+        setConsecutiveUndos(0); // Reset contatore antitruffa per nuova partita
+        consecutiveUndosRef.current = 0; // Reset anche il ref!
+        setMatchCountedAsUsed(false); // Reset flag antitruffa
+        matchCountedAsUsedRef.current = false; // Reset anche il ref!
         navigateTo('game');
         setNameHintShownThisMatch(false);
         setTimeout(() => {
           setShowNameHint(true);
           setNameHintShownThisMatch(true);
         }, 1000);
-      }, [unlockAudio, navigateTo, isPremium, matchesPlayed]);
+      }, [unlockAudio, navigateTo, isPremium, matchesPlayed, handleThirdMatchCompleted]);
       
       // Continua partita esistente
       const continueMatch = useCallback(() => {
@@ -2321,7 +3254,7 @@
           tutNoMore: '✨ Non dovrai fare altro! L\'app manterrà il punteggio per te. Puoi chiedere il punteggio in ogni momento con il comando vocale "Punteggio".',
           tutOtherCommands: 'Altri Comandi',
           tutOtherDesc: 'Puoi anche usare questi comandi vocali:',
-          tutResult: 'Risultato',
+          tutResult: 'Punteggio',
           tutResultDesc: 'Annuncia il punteggio attuale',
           tutUndo: 'Annulla',
           tutUndoDesc: 'Cancella l\'ultimo punto',
@@ -2366,7 +3299,7 @@
           certifiedNames: 'Nomi Consigliati',
           customName: 'Nome Personalizzato',
           teamNamesToast: 'Puoi scegliere un nome squadra tra quelli consigliati oppure digitarne uno personalizzato. Se scegli un nome personalizzato, per un riconoscimento vocale ottimale usa nomi semplici e chiari.',
-          teamNames: ['TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo di Partita',
           singleMatch: 'Singolo',
@@ -2495,7 +3428,7 @@
           certifiedNames: 'Suggested Names',
           customName: 'Custom Name',
           teamNamesToast: 'You can choose a team name from the suggested ones or type a custom name. If you choose a custom name, for optimal voice recognition use simple and clear names.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'LASER', 'NOVA', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NOVA', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Match Type',
           singleMatch: 'Singles',
@@ -2624,7 +3557,7 @@
           certifiedNames: 'Nombres Sugeridos',
           customName: 'Nombre Personalizado',
           teamNamesToast: 'Puedes elegir un nombre de equipo entre los sugeridos o escribir uno personalizado. Si eliges un nombre personalizado, para un reconocimiento de voz óptimo usa nombres simples y claros.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo de Partido',
           singleMatch: 'Individual',
@@ -2753,7 +3686,7 @@
           certifiedNames: 'Noms Suggérés',
           customName: 'Nom Personnalisé',
           teamNamesToast: 'Vous pouvez choisir un nom d\'équipe parmi ceux suggérés ou en saisir un personnalisé. Si vous choisissez un nom personnalisé, pour une reconnaissance vocale optimale utilisez des noms simples et clairs.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'LASER', 'NOVA', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NOVA', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Type de Match',
           singleMatch: 'Simple',
@@ -2884,7 +3817,7 @@
           certifiedNames: 'Nomes Sugeridos',
           customName: 'Nome Personalizado',
           teamNamesToast: 'Você pode escolher um nome de equipe entre os sugeridos ou digitar um personalizado. Se escolher um nome personalizado, para um reconhecimento de voz ideal use nomes simples e claros.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Tipo de Partida',
           singleMatch: 'Simples',
@@ -3015,7 +3948,7 @@
           certifiedNames: 'Empfohlene Namen',
           customName: 'Benutzerdefinierter Name',
           teamNamesToast: 'Sie können einen Teamnamen aus den Vorschlägen wählen oder einen eigenen eingeben. Wenn Sie einen eigenen Namen wählen, verwenden Sie für eine optimale Spracherkennung einfache und klare Namen.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Spieltyp',
           singleMatch: 'Einzel',
@@ -3146,7 +4079,7 @@
           certifiedNames: 'Suositellut nimet',
           customName: 'Mukautettu nimi',
           teamNamesToast: 'Voit valita joukkueen nimen ehdotetuista tai kirjoittaa oman. Jos valitset oman nimen, käytä optimaalisen puheentunnistuksen saavuttamiseksi yksinkertaisia ja selkeitä nimiä.',
-          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'LASER', 'COBRA', 'FLASH', 'SIGMA'],
+          teamNames: ['DELTA', 'OMEGA', 'TURBO', 'NITRO', 'COBRA', 'SIGMA'],
           // Match type selection
           selectMatchType: 'Ottelutyyppi',
           singleMatch: 'Kaksinpeli',
@@ -3246,11 +4179,140 @@
         localStorage.setItem('team2Name', team2Name);
       }, [team1Name, team2Name]);
 
-      // Load voices - Voci native di qualità per ogni lingua
+      // Flag per sapere se stiamo usando voci native iOS
+      const [usingNativeVoices, setUsingNativeVoices] = useState(false);
+
+      // Load voices - Voci native iOS o Web Speech API
       useEffect(() => {
+        // =============================================
+        // VOCI NATIVE iOS (AVSpeechSynthesizer)
+        // Priorità alle voci native se disponibili
+        // =============================================
+        if (window.NativeTTS && window.NativeTTS.isAvailable) {
+          console.log('🔊 Loading native iOS voices...');
+
+          // Callback quando riceviamo le voci native
+          window.NativeTTS.onVoicesLoaded = (nativeVoices) => {
+            console.log('🔊 Native voices loaded:', nativeVoices.length);
+
+            // Funzione per estrarre il nome base della voce (rimuove suffissi come Premium, Enhanced, etc.)
+            const getBaseName = (name) => {
+              return name.replace(/\s*\((Premium|Enhanced|Compact|Super Compact)\)/gi, '').trim();
+            };
+
+            // Voci "novelty" di iOS da escludere (robotiche/scherzose/non adatte)
+            const noveltyVoices = new Set([
+              // Voci novelty inglesi
+              'Albert', 'Bad News', 'Bahh', 'Bells', 'Boing', 'Bubbles', 'Cellos',
+              'Good News', 'Jester', 'Junior', 'Kathy', 'Organ', 'Ralph', 'Superstar',
+              'Trinoids', 'Whisper', 'Wobble', 'Zarvox', 'Fred',
+              // Voci "eloquence" (robotiche, disponibili in tutte le lingue)
+              'Eddy', 'Flo', 'Grandma', 'Grandpa', 'Reed', 'Rocko', 'Sandy', 'Shelley',
+              // Altre voci non adatte
+              'Hysterical', 'Deranged', 'Princess', 'Bubbles'
+            ]);
+
+            // Filtra le voci novelty e converti in formato compatibile
+            let convertedVoices = nativeVoices
+              .filter(v => {
+                const baseName = getBaseName(v.name);
+                return !noveltyVoices.has(baseName);
+              })
+              .map(v => ({
+                name: v.quality === 'enhanced' ? `${v.name} ⭐` : v.name,
+                lang: v.language,
+                identifier: v.identifier,
+                isNative: true,
+                quality: v.quality,
+                originalName: getBaseName(v.name),  // Nome base senza suffissi per il matching
+                fullName: v.name  // Nome completo originale
+              }));
+
+            // PRIMA ordina: enhanced/premium prima, poi alfabetico
+            // Così quando rimuoviamo i duplicati, teniamo la versione migliore
+            convertedVoices.sort((a, b) => {
+              // Prima le voci enhanced
+              if (a.quality === 'enhanced' && b.quality !== 'enhanced') return -1;
+              if (b.quality === 'enhanced' && a.quality !== 'enhanced') return 1;
+              // Poi Premium (contiene "Premium" nel fullName)
+              const aIsPremium = a.fullName?.includes('Premium');
+              const bIsPremium = b.fullName?.includes('Premium');
+              if (aIsPremium && !bIsPremium) return -1;
+              if (bIsPremium && !aIsPremium) return 1;
+              // Poi alfabetico
+              return a.originalName.localeCompare(b.originalName);
+            });
+
+            // POI rimuovi duplicati: tieni solo la prima voce per nome base (che sarà la migliore grazie all'ordinamento)
+            const seenNames = new Set();
+            convertedVoices = convertedVoices.filter(v => {
+              if (seenNames.has(v.originalName)) return false;
+              seenNames.add(v.originalName);
+              return true;
+            });
+
+            setAvailableVoices(convertedVoices);
+            setUsingNativeVoices(true);
+
+            // Seleziona la voce di default per la lingua corrente
+            const langPrefix = language.substring(0, 2);
+            const langVoices = convertedVoices.filter(v => v.lang.startsWith(langPrefix));
+
+            console.log('🔊 Voci disponibili per', langPrefix + ':', langVoices.map(v => v.originalName).join(', '));
+
+            if (langVoices.length > 0) {
+              // Voci preferite per lingua (in ordine di priorità)
+              // NOTA: Le prime voci (Federica, Samantha, Monica, etc.) potrebbero non essere disponibili
+              // se l'utente non le ha scaricate. Le voci "compact" (Alice, Samantha base) sono sempre presenti.
+              const preferredVoices = {
+                'it': ['Federica', 'Luca', 'Paola', 'Alice', 'Emma'],  // Alice compact sempre disponibile
+                'en': ['Samantha', 'Karen', 'Daniel', 'Moira', 'Tessa', 'Rishi', 'Matilda'],  // Samantha sempre disponibile
+                'es': ['Monica', 'Paulina', 'Jorge', 'Diego', 'Marisol'],
+                'fr': ['Amelie', 'Audrey', 'Thomas'],
+                'pt': ['Luciana', 'Joana', 'Felipe', 'Catarina'],
+                'de': ['Anna', 'Helena', 'Markus', 'Petra', 'Yannick'],
+                'fi': ['Satu', 'Onni']
+              };
+              const preferred = preferredVoices[langPrefix] || [];
+
+              // Cerca la prima voce preferita disponibile
+              let bestVoice = null;
+              for (const prefName of preferred) {
+                const found = langVoices.find(v => v.originalName === prefName);
+                console.log('🔊 Cercando:', prefName, '-> trovata:', found ? 'SÌ' : 'NO');
+                if (found) {
+                  bestVoice = found;
+                  break;
+                }
+              }
+              // Fallback alla prima voce disponibile
+              if (!bestVoice) bestVoice = langVoices[0];
+
+              console.log('🔊 Voce selezionata:', bestVoice.originalName, 'identifier:', bestVoice.identifier);
+              setSelectedVoice(bestVoice);
+              if (bestVoice.identifier) {
+                window.NativeTTS.setVoice(bestVoice.identifier);
+                console.log('🔊 setVoice chiamato con:', bestVoice.identifier);
+              } else {
+                console.error('🔊 ❌ Voice identifier is undefined!');
+              }
+            }
+          };
+
+          // Richiedi le voci native (con piccolo delay per assicurare che il bridge sia pronto)
+          setTimeout(() => {
+            window.NativeTTS.getVoices();
+          }, 100);
+          return;
+        }
+
+        // =============================================
+        // FALLBACK: Web Speech API
+        // =============================================
         const loadVoices = () => {
           const voices = window.speechSynthesis.getVoices();
           setAvailableVoices(voices);
+          setUsingNativeVoices(false);
           
           // Sempre riseleziona la voce quando cambia la lingua
           if (voices.length > 0) {
@@ -3442,14 +4504,8 @@
       
       const unlockAudio = useCallback(() => {
         if (audioUnlockedRef.current) return;
-        
-        // Crea un utterance silenzioso per sbloccare l'audio
-        const silentUtterance = new SpeechSynthesisUtterance('');
-        silentUtterance.volume = 0;
-        silentUtterance.rate = 1;
-        window.speechSynthesis.speak(silentUtterance);
-        
-        // Anche un AudioContext per sicurezza
+
+        // Usa solo AudioContext per sbloccare l'audio (evita errori SSML con stringa vuota)
         try {
           const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
           const oscillator = audioCtx.createOscillator();
@@ -3463,18 +4519,73 @@
         } catch (e) {
           console.log('AudioContext unlock attempt');
         }
-        
+
         audioUnlockedRef.current = true;
         console.log('Audio unlocked for speech synthesis');
       }, []);
 
       // ===========================================
-      // FUNZIONE SPEAK - Stile Alessandro Lupi (Sky Sport Padel)
-      // Voce pacata, professionale, ritmo misurato
+      // FUNZIONE SPEAK - TTS Nativo iOS
+      // Voce naturale, velocità uniforme per tutte le lingue
       // ===========================================
       const speak = useCallback((text, emotion = 'normal') => {
         return new Promise((resolve) => {
           const voice = selectedVoiceRef.current;
+          const lang = voice && voice.lang ? voice.lang.substring(0, 2) : 'it';
+
+          // ===========================================
+          // TTS NATIVO iOS (AVSpeechSynthesizer)
+          // Parametri fissi per tutte le lingue e tutte le situazioni
+          // ===========================================
+          if (window.NativeTTS && window.NativeTTS.isAvailable) {
+            console.log('🔊 Using Native TTS:', text);
+
+            // Ferma microfono mentre l'app parla (evita che senta se stessa)
+            isSpeakingRef.current = true;
+            if (window.NativeSpeech && window.NativeSpeech.isListening) {
+              window.NativeSpeech.stop();
+            }
+
+            // Quando finisce di parlare, riattiva microfono immediatamente
+            window.NativeTTS.onSpeakEnd = () => {
+              isSpeakingRef.current = false;
+              if (window.NativeSpeech && isListeningRef.current) {
+                isAutoRestartRef.current = true; // No suono per restart automatico
+                window.NativeSpeech.start(languageRef.current);
+              }
+              resolve();
+            };
+
+            // Mappa di compensazione velocità per voce
+            // Federica Premium è il riferimento (0.96)
+            const voiceName = selectedVoiceRef.current?.originalName || '';
+            const voiceId = selectedVoiceRef.current?.identifier || '';
+            console.log('🔊 speak() - voiceName:', voiceName, 'identifier:', voiceId);
+            const voiceSpeedMultiplier = {
+              // Tutte le voci a 0.96
+              'Federica': 0.96, 'Luca': 0.96, 'Emma': 0.96, 'Alice': 0.96,
+              'Paola': 0.96, 'Elsa': 0.96,
+              'Samantha': 0.96, 'Karen': 0.96, 'Daniel': 0.96, 'Moira': 0.96, 'Tessa': 0.96,
+              'Monica': 0.96, 'Paulina': 0.96, 'Jorge': 0.96,
+              'Amelie': 0.96, 'Audrey': 0.96, 'Thomas': 0.96,
+              'Luciana': 0.96, 'Joana': 0.96,
+              'Anna': 0.96, 'Helena': 0.96, 'Markus': 0.96,
+              'Satu': 0.96, 'Onni': 0.96,
+            };
+
+            const multiplier = voiceSpeedMultiplier[voiceName] || 0.96;
+            const nativeRate = 0.55 * multiplier;  // Rate fisso
+            const nativePitch = 1.0;               // Pitch fisso
+            const nativeVolume = 1.0;              // Volume fisso
+
+            console.log(`🔊 TTS: ${voiceName} rate=${nativeRate.toFixed(2)}`);
+            window.NativeTTS.speak(text, lang, nativeRate, nativePitch, nativeVolume);
+            return;
+          }
+
+          // ===========================================
+          // FALLBACK: Web Speech API (per PWA/browser)
+          // ===========================================
           if (!voice) {
             resolve();
             return;
@@ -3483,37 +4594,9 @@
 
           const utterance = new SpeechSynthesisUtterance(text);
           utterance.voice = voice;
-
-          // ===========================================
-          // PARAMETRI OTTIMIZZATI PER AIRPODS
-          // Più lento, più chiaro, volume massimo
-          // ===========================================
-          switch(emotion) {
-            case 'excited': // Game vinto
-              utterance.rate = 0.82;     // Più lento per AirPods
-              utterance.pitch = 1.02;
-              utterance.volume = 1;
-              break;
-            case 'very_excited': // Set vinto
-              utterance.rate = 0.78;     // Ancora più lento per enfasi
-              utterance.pitch = 1.05;
-              utterance.volume = 1;
-              break;
-            case 'dramatic': // Golden Point, Tie-break, Parità
-              utterance.rate = 0.72;     // Molto lento, massima chiarezza
-              utterance.pitch = 0.95;
-              utterance.volume = 1;
-              break;
-            case 'victory': // Match vinto
-              utterance.rate = 0.75;     // Lento e solenne
-              utterance.pitch = 1.08;
-              utterance.volume = 1;
-              break;
-            default: // Punteggio normale
-              utterance.rate = 0.78;     // Più lento del normale per chiarezza
-              utterance.pitch = 0.98;
-              utterance.volume = 1;
-          }
+          utterance.rate = 0.85;   // Rate fisso per Web
+          utterance.pitch = 1.0;   // Pitch fisso per Web
+          utterance.volume = 1.0;
 
           // Imposta flag per evitare che il riconoscimento vocale senta l'app
           isSpeakingRef.current = true;
@@ -3788,7 +4871,7 @@
           
           if (scorerPoints >= 7 && scorerPoints - opponentPoints >= 2) {
             announcement = `${p.tiebreakTo} ${scorerName}, ${scorerPoints} ${p.to} ${opponentPoints}`;
-            emotion = 'very_excited';
+            emotion = 'normal';
             const totalSetsBefore = scorerSets + opponentSets; // Set totali PRIMA di questo
             scorerSets += 1;
             scorerGames = 7;
@@ -3803,12 +4886,12 @@
                 // È un 2-0 e siamo al secondo set - chiedi se giocare il terzo set (messaggio unico)
                 matchWon = `ASK_THIRD_SET:${scorerName}:${scorerSets}:${opponentSets}`;
                 announcement = `${p.matchEnd}. ${scorerName} ${p.wins}, ${scorerSets} ${p.to} ${opponentSets}. ${p.goodMatch}. ${p.thirdSetQuestion}`;
-                emotion = 'victory';
+                emotion = 'normal';
               } else {
                 // È un 2-1 o 3-0 (terzo set completato) - partita finita normalmente
                 matchWon = `🏆 ${scorerName} ${trans.winsMatch}! ${scorerSets} - ${opponentSets}`;
                 announcement = `${p.matchEnd}. ${scorerName} ${p.wins}, ${scorerSets} ${p.to} ${opponentSets}. ${p.goodMatch}`;
-                emotion = 'victory';
+                emotion = 'normal';
               }
             }
           } else {
@@ -3820,7 +4903,7 @@
             } else {
               announcement = `${np.point} ${scorerName}|||${opponentName} ${opponentPoints} - ${scorerName} ${scorerPoints}`;
             }
-            emotion = 'dramatic';
+            emotion = 'normal';
           }
         } else {
           // Logica normale
@@ -3862,18 +4945,18 @@
                   // È un 2-0 e siamo al secondo set - chiedi se giocare il terzo set (messaggio unico)
                   matchWon = `ASK_THIRD_SET:${scorerName}:${scorerSets}:${opponentSets}`;
                   announcement = `${p.gameSetMatch}, ${scorerName}. ${p.finalScore} ${scorerSets} ${p.to} ${opponentSets}. ${p.congrats}. ${p.thirdSetQuestion}`;
-                  emotion = 'victory';
+                  emotion = 'normal';
                 } else {
                   // È un 2-1 o 3-0 (terzo set completato) - partita finita normalmente
                   matchWon = `🏆 ${scorerName} ${trans.winsMatch}! ${scorerSets} - ${opponentSets}`;
                   announcement = `${p.gameSetMatch}, ${scorerName}. ${p.finalScore} ${scorerSets} ${p.to} ${opponentSets}. ${p.congrats}`;
-                  emotion = 'victory';
+                  emotion = 'normal';
                 }
               } else if (totalSetsBefore >= 2 && opponentSets >= 2) {
                 // Terzo set completato ma l'avversario aveva già 2 set - l'avversario vince (es: 1-2)
                 matchWon = `🏆 ${opponentName} ${trans.winsMatch}! ${opponentSets} - ${scorerSets}`;
                 announcement = `${p.set} ${scorerName}, ${winnerSetGames} ${p.to} ${loserSetGames}. ${p.finalScore} ${opponentSets} ${p.to} ${scorerSets}. ${opponentName} ${trans.winsMatch}`;
-                emotion = 'victory';
+                emotion = 'normal';
               } else {
                 // Primo set vinto - annuncia correttamente il punteggio set
                 if (opponentSets === 0) {
@@ -3881,12 +4964,12 @@
                 } else {
                   announcement = `${p.set} ${scorerName}, ${winnerSetGames} ${p.to} ${loserSetGames}. ${p.oneAll}${servesAnnouncement}`;
                 }
-                emotion = 'very_excited';
+                emotion = 'normal';
               }
             } else if (newGames === 6 && opponentGames === 6) {
               state.isTieBreak = true;
               announcement = `${p.gamesAll}. ${p.goToTiebreak}${servesAnnouncement}`;
-              emotion = 'dramatic';
+              emotion = 'normal';
             } else {
               // Game vinto - NUOVO FORMATO
               // Calcola quale set siamo (0 = primo, 1 = secondo, 2 = terzo)
@@ -3904,7 +4987,7 @@
                 const lowGames = Math.min(newGames, opponentGames);
                 announcement = `${scorerName} ${np.winsGame}. ${np.weAreAt} ${setOrdinal} ${np.set}, ${gamesLeader} ${highGames} - ${gamesTrailer} ${lowGames}${servesAnnouncement}`;
               }
-              emotion = 'excited';
+              emotion = 'normal';
             }
 			          } else if (newPoints >= 3 && opponentPoints >= 3) {
 			            scorerPoints = newPoints;
@@ -3913,19 +4996,19 @@
 			              const names = pointNames[lang];
 			              if (goldenPointEnabled && newPoints >= 4) {
 			                announcement = `${np.point} ${scorerName}|||${names[3]} ${np.tied}. ${p.goldenPoint}`;
-			                emotion = 'dramatic';
+			                emotion = 'normal';
 			              } else {
 			                announcement = `${np.point} ${scorerName}|||${names[3]} ${np.tied}`;
-			                emotion = 'dramatic';
+			                emotion = 'normal';
 			              }
 			            } else {
 			              // Annuncio vantaggio: "Punto X" → pausa 1s → "vantaggio X"
 			              if (newPoints > opponentPoints) {
 			                announcement = `${np.point} ${scorerName}|||${p.advantage} ${scorerName}`;
-			                emotion = 'excited';
+			                emotion = 'normal';
 			              } else {
 			                announcement = `${np.point} ${scorerName}|||${p.advantage} ${opponentName}`;
-			                emotion = 'excited';
+			                emotion = 'normal';
 			              }
 			            }
 			          } else {
@@ -4384,7 +5467,7 @@
       }, [gameState, team1Name, team2Name, language, calculateNewState, speak, useGoldenPoint, players, serviceOrder, updateStats, stats.matchStartTime]);
 
       // ===========================================
-      // UNDO - versione per voice
+      // UNDO - versione per voice con sistema antitruffa
       // ===========================================
       const undoFromVoice = useCallback(() => {
         const currentHistory = historyRef.current;
@@ -4398,23 +5481,39 @@
           return;
         }
 
-        // Limite di 2 annullamenti consecutivi
-        if (consecutiveUndosRef.current >= 2) {
-          const maxUndoMsg = {
-            it: 'Limite annullamenti raggiunto',
-            en: 'Undo limit reached',
-            es: 'Límite de anulaciones alcanzado',
-            fr: 'Limite d\'annulations atteinte',
-            pt: 'Limite de anulações atingido',
-            de: 'Rückgängig-Limit erreicht',
-            fi: 'Peruutusraja saavutettu'
-          };
-          speak(maxUndoMsg[lang] || maxUndoMsg.it);
-          return;
-        }
+        // Sistema antitruffa per utenti free
+        // Verifica isPremium dal localStorage
+        const premiumStatus = localStorage.getItem('isPremium') === 'true';
 
-        // Incrementa contatore annullamenti consecutivi
-        setConsecutiveUndos(prev => prev + 1);
+        if (!premiumStatus) {
+          const newUndoCount = consecutiveUndosRef.current + 1;
+          setConsecutiveUndos(newUndoCount);
+          consecutiveUndosRef.current = newUndoCount; // Aggiorna anche il ref!
+
+          // Se supera il limite e non ha ancora mostrato il popup
+          if (newUndoCount >= UNDO_ABUSE_LIMIT && !matchCountedAsUsedRef.current) {
+            console.log('🚫 Antitruffa Voice: Limite undo raggiunto! Partita terminata.');
+            setShowAbusePopup(true);
+            setMatchCountedAsUsed(true);
+            setIsMatchFinished(true); // Termina la partita - disabilita "Continua"
+
+            // Avvisa l'utente vocalmente
+            const abuseMsg = {
+              it: 'Partita terminata.',
+              en: 'Match ended.',
+              es: 'Partido terminado.',
+              fr: 'Match terminé.',
+              pt: 'Partida encerrada.',
+              de: 'Spiel beendet.',
+              fi: 'Ottelu päättynyt.'
+            };
+            speak(abuseMsg[lang] || abuseMsg.it);
+            return; // Non eseguire l'undo, mostra solo il popup
+          }
+        } else {
+          // Utenti premium: incrementa comunque per statistiche ma nessun limite
+          setConsecutiveUndos(prev => prev + 1);
+        }
 
         const lastState = currentHistory[currentHistory.length - 1];
         setGameState(lastState);
@@ -4472,19 +5571,34 @@
         speak(`${trans.pointCanceled}, ${p.score} ${scoreAnnouncement}`);
       }, [speak]);
 
-      // UNDO normale
+      // UNDO normale con sistema antitruffa
       const undoLastPoint = useCallback(() => {
         if (history.length === 0) {
           speak(t.noUndo);
           return;
         }
-        
+
+        // Sistema antitruffa per utenti free
+        if (!isPremium) {
+          const newUndoCount = consecutiveUndos + 1;
+          setConsecutiveUndos(newUndoCount);
+
+          // Se supera il limite e non ha ancora mostrato il popup
+          if (newUndoCount >= UNDO_ABUSE_LIMIT && !matchCountedAsUsed) {
+            console.log('🚫 Antitruffa: Limite undo raggiunto! Partita terminata.');
+            setShowAbusePopup(true);
+            setMatchCountedAsUsed(true);
+            setIsMatchFinished(true); // Termina la partita - disabilita "Continua"
+            return; // Non eseguire l'undo, mostra solo il popup
+          }
+        }
+
         const lastState = history[history.length - 1];
         setGameState(lastState);
         setHistory(prev => prev.slice(0, -1));
         setMatchStatus('');
         speak(t.pointCanceled);
-      }, [history, t, speak]);
+      }, [history, t, speak, isPremium, consecutiveUndos, matchCountedAsUsed]);
 
       // ===========================================
       // RESET - versione per voice
@@ -4938,14 +6052,483 @@
       // ===========================================
       // SPEECH RECOGNITION - OTTIMIZZATO PER VELOCITÀ
       // ===========================================
-      
+
+      // Cooldown refs per Native Speech (anti-spam)
+      const nativeLastPointTime = useRef(0);
+      const nativeLastResultTime = useRef(0);
+      const nativeLastUndoTime = useRef(0);
+      const NATIVE_POINT_COOLDOWN = 2500;
+      const NATIVE_RESULT_COOLDOWN = 3000;
+      const NATIVE_UNDO_COOLDOWN = 3000;
+
+      // ===========================================
+      // PROCESS VOICE COMMAND - Funzione condivisa per Native Speech
+      // ===========================================
+      const processVoiceCommand = useCallback((command) => {
+        const now = Date.now();
+        const t1 = team1NameRef.current.toLowerCase();
+        const t2 = team2NameRef.current.toLowerCase();
+        const lang = languageRef.current;
+
+        console.log('🗣️ Processing command:', command);
+
+        // Parole chiave per comandi
+        const undoWords = ['annulla', 'undo', 'cancel', 'anula', 'annuler', 'anular', 'rückgängig', 'peruuta'];
+        const resultWords = ['risultato', 'result', 'punteggio', 'score', 'puntuación', 'résultat', 'ergebnis', 'tulos'];
+        const timeWords = ['tempo', 'time', 'ora', 'tiempo', 'temps', 'zeit', 'aika'];
+        const serviceWords = ['servizio', 'service', 'servicio', 'servir', 'aufschlag', 'syöttö', 'serve'];
+        // iOS spesso converte "punto" in "." (punteggiatura)
+        const puntoWords = ['punto', 'point', 'ponto', 'punkt', 'piste', '.', ','];
+
+        // Helper per verificare match
+        const matchesAny = (words) => words.some(w => command.includes(w));
+
+        // Normalizza comando per match con nomi squadra
+        const normalizeForMatch = (str) => {
+          return str.toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[.,!?]/g, ' ')
+            .trim();
+        };
+
+        const commandNorm = normalizeForMatch(command);
+        const t1Norm = normalizeForMatch(t1);
+        const t2Norm = normalizeForMatch(t2);
+
+        // Verifica se il comando contiene il nome squadra
+        const containsTeam1 = commandNorm.includes(t1Norm) ||
+          commandNorm.split(/\s+/).some(w => w.length >= 3 && t1Norm.includes(w.slice(0,3)));
+        const containsTeam2 = commandNorm.includes(t2Norm) ||
+          commandNorm.split(/\s+/).some(w => w.length >= 3 && t2Norm.includes(w.slice(0,3)));
+
+        // Processa comandi
+
+        // UNDO
+        if (matchesAny(undoWords)) {
+          if (now - nativeLastUndoTime.current < NATIVE_UNDO_COOLDOWN) {
+            console.log('🗣️ Anti-spam: undo ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: annulla');
+          nativeLastUndoTime.current = now;
+          undoFromVoice();
+          return;
+        }
+
+        // RESULT
+        if (matchesAny(resultWords)) {
+          if (now - nativeLastResultTime.current < NATIVE_RESULT_COOLDOWN) {
+            console.log('🗣️ Anti-spam: risultato ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: risultato');
+          nativeLastResultTime.current = now;
+          announceResultFromVoice();
+          return;
+        }
+
+        // TIME
+        if (matchesAny(timeWords)) {
+          if (now - nativeLastResultTime.current < NATIVE_RESULT_COOLDOWN) {
+            console.log('🗣️ Anti-spam: tempo ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: tempo');
+          nativeLastResultTime.current = now;
+          announceTimeFromVoice();
+          return;
+        }
+
+        // SERVICE
+        if (matchesAny(serviceWords)) {
+          if (now - nativeLastResultTime.current < NATIVE_RESULT_COOLDOWN) {
+            console.log('🗣️ Anti-spam: servizio ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: servizio');
+          nativeLastResultTime.current = now;
+          announceServiceFromVoice();
+          return;
+        }
+
+        // PUNTO TEAM 1
+        if (matchesAny(puntoWords) && containsTeam1) {
+          if (now - nativeLastPointTime.current < NATIVE_POINT_COOLDOWN) {
+            console.log('🗣️ Anti-spam: punto team1 ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: punto', t1);
+          nativeLastPointTime.current = now;
+          addPointFromVoice('team1');
+          return;
+        }
+
+        // PUNTO TEAM 2
+        if (matchesAny(puntoWords) && containsTeam2) {
+          if (now - nativeLastPointTime.current < NATIVE_POINT_COOLDOWN) {
+            console.log('🗣️ Anti-spam: punto team2 ignorato');
+            return;
+          }
+          console.log('🗣️ Eseguo: punto', t2);
+          nativeLastPointTime.current = now;
+          addPointFromVoice('team2');
+          return;
+        }
+
+        // Fallback: prova a riconoscere solo il nome squadra dopo "punto"
+        // (per comandi come "punto omega" dove omega non è ben riconosciuto)
+        const words = command.split(/\s+/);
+        for (let i = 0; i < words.length - 1; i++) {
+          if (puntoWords.includes(words[i])) {
+            const nextWord = words[i + 1];
+            if (nextWord) {
+              // Similarità semplice
+              const similarity = (a, b) => {
+                if (a === b) return 100;
+                const longer = a.length > b.length ? a : b;
+                const shorter = a.length > b.length ? b : a;
+                if (longer.length === 0) return 100;
+                const editDist = [...Array(shorter.length + 1)].map((_, i) => i);
+                for (let j = 1; j <= longer.length; j++) {
+                  let prev = editDist[0];
+                  editDist[0] = j;
+                  for (let k = 1; k <= shorter.length; k++) {
+                    const temp = editDist[k];
+                    editDist[k] = shorter[k-1] === longer[j-1] ? prev : 1 + Math.min(prev, editDist[k], editDist[k-1]);
+                    prev = temp;
+                  }
+                }
+                return Math.round((1 - editDist[shorter.length] / longer.length) * 100);
+              };
+
+              const sim1 = similarity(nextWord, t1Norm);
+              const sim2 = similarity(nextWord, t2Norm);
+
+              if (sim1 >= 60 || sim2 >= 60) {
+                if (now - nativeLastPointTime.current < NATIVE_POINT_COOLDOWN) {
+                  console.log('🗣️ Anti-spam: punto fuzzy ignorato');
+                  return;
+                }
+                if (sim1 > sim2) {
+                  console.log('🗣️ Eseguo (fuzzy): punto', t1);
+                  nativeLastPointTime.current = now;
+                  addPointFromVoice('team1');
+                } else {
+                  console.log('🗣️ Eseguo (fuzzy): punto', t2);
+                  nativeLastPointTime.current = now;
+                  addPointFromVoice('team2');
+                }
+                return;
+              }
+            }
+          }
+        }
+
+        console.log('🗣️ Comando non riconosciuto');
+      }, [addPointFromVoice, undoFromVoice, announceResultFromVoice, announceTimeFromVoice, announceServiceFromVoice]);
+
       // Ref per mantenere lo stream audio attivo (per Bluetooth)
       const audioStreamRef = useRef(null);
-      
+
       const startListening = useCallback(async () => {
         // Sblocca audio su mobile/iOS prima di iniziare
         unlockAudio();
-        
+
+        // ===========================================
+        // NATIVE SPEECH: Usa iOS SFSpeechRecognizer se disponibile
+        // ===========================================
+        if (window.NativeSpeech && window.NativeSpeech.isAvailable) {
+          console.log('🗣️ Using Native iOS Speech Recognition');
+
+          const lang = languageRef.current;
+
+          // Variabili per tracking comandi già processati
+          let lastTranscriptLength = 0;
+          let lastCommandTime = 0;
+          const COMMAND_COOLDOWN = 2500; // 2.5 secondi tra comandi
+
+          // Setup callbacks per risultati
+          window.NativeSpeech.onResult = (transcript, isFinal) => {
+            // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
+            // IMPORTANTE: Aggiorna lastTranscriptLength anche quando ignoriamo,
+            // altrimenti il testo sentito durante il TTS viene processato dopo!
+            if (isSpeakingRef.current) {
+              console.log('🗣️ Comando nativo ignorato: app sta parlando');
+              lastTranscriptLength = transcript.length; // Consuma il buffer
+              return;
+            }
+
+            const now = Date.now();
+            const t1 = team1NameRef.current.toLowerCase();
+            const t2 = team2NameRef.current.toLowerCase();
+
+            // Guarda solo la NUOVA parte del transcript (dopo l'ultima processata)
+            const fullCmd = transcript.toLowerCase().trim();
+            const newPart = fullCmd.substring(lastTranscriptLength).trim();
+
+            // Se non c'è nulla di nuovo, ignora
+            if (newPart.length === 0 && !isFinal) return;
+
+            console.log('🗣️ New part:', newPart, '| Full:', fullCmd);
+
+            // ===========================================
+            // FUZZY MATCHING - Elasticità fonetica per tutte le lingue
+            // ===========================================
+
+            // Levenshtein Distance - calcola modifiche per trasformare stringa
+            const levenshteinDistance = (str1, str2) => {
+              const m = str1.length, n = str2.length;
+              const dp = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0));
+              for (let i = 0; i <= m; i++) dp[i][0] = i;
+              for (let j = 0; j <= n; j++) dp[0][j] = j;
+              for (let i = 1; i <= m; i++) {
+                for (let j = 1; j <= n; j++) {
+                  if (str1[i-1] === str2[j-1]) dp[i][j] = dp[i-1][j-1];
+                  else dp[i][j] = 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+                }
+              }
+              return dp[m][n];
+            };
+
+            // Similarità percentuale (0-100)
+            const similarity = (str1, str2) => {
+              const maxLen = Math.max(str1.length, str2.length);
+              if (maxLen === 0) return 100;
+              return Math.round((1 - levenshteinDistance(str1, str2) / maxLen) * 100);
+            };
+
+            // Estrae consonanti (laser → lsr, lazer → lzr)
+            const getConsonants = (str) => str.toLowerCase().replace(/[aeiouàèéìòùäöü\s]/g, '');
+
+            // Normalizzazione fonetica avanzata
+            const normalizePhonetic = (str) => {
+              return str.toLowerCase()
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // Rimuovi accenti
+                .replace(/[kc]/g, 'k')     // K e C stesso suono
+                .replace(/[zs]/g, 's')     // Z e S stesso suono (laser/lazer)
+                .replace(/ph/g, 'f')       // PH = F
+                .replace(/[dt]/g, 't')     // D e T simili (delta/teilta)
+                .replace(/[iy]/g, 'i')     // I e Y simili
+                .replace(/oo+/g, 'o')      // Vocali doppie (koobra → kobra)
+                .replace(/ee+/g, 'e')
+                .replace(/aa+/g, 'a')
+                .replace(/ii+/g, 'i');
+            };
+
+            // Nomi squadra default
+            const defaultTeamNames = ['omega', 'delta', 'turbo', 'nitro', 'laser', 'nova', 'cobra', 'flash', 'sigma'];
+
+            // Trascrizioni note per lingua (come pronuncia il riconoscitore)
+            const knownTranscriptions = {
+              fi: { 'nitro': ['niitro', 'niittro'], 'laser': ['laseri', 'leiser'] },
+              de: { 'cobra': ['koobra', 'kobra'], 'laser': ['laazer', 'leiser', 'läser'] },
+              es: { 'flash': ['flas', 'flach'], 'delta': ['telta'] },
+              pt: { 'flash': ['flas', 'flache'], 'nitro': ['niitro'] },
+              fr: { 'cobra': ['kobra'], 'flash': ['flache'] },
+              en: { 'nitro': ['naitro', 'nightro'] }
+            };
+
+            // Parole chiave ESTESE per tutte le lingue
+            const puntoWords = ['punto', 'point', 'ponto', 'punkt', 'piste', '.', ','];
+            const undoWords = ['annulla', 'undo', 'cancel', 'anula', 'annuler', 'cancelar', 'rückgängig', 'kumoa', 'peruuta'];
+            const serviceWords = ['servizio', 'service', 'servicio', 'serviço', 'aufschlag', 'syöttö'];
+            const resultWords = ['risultato', 'result', 'punteggio', 'score', 'resultado', 'puntuación', 'résultat', 'ergebnis', 'tulos'];
+            const timeWords = ['tempo', 'time', 'tiempo', 'temps', 'zeit', 'aika'];
+            // YES/NO per terzo set - tutte le lingue
+            const yesWords = ['sì', 'si', 'certo', 'ok', 'continua', 'yes', 'sure', 'continue', 'claro', 'oui', 'sim', 'ja', 'kyllä', 'joo', 'giochiamo', 'juguemos', 'jouons', 'pelataan'];
+            const noWords = ['no', 'fine', 'termina', 'basta', 'stop', 'end', 'finish', 'done', 'fin', 'non', 'não', 'nein', 'ei', 'loppu', 'finita'];
+
+            // Funzione per verificare match squadra con fuzzy matching
+            const matchesTeamName = (teamName, text) => {
+              const name = teamName.toLowerCase();
+              const nameNorm = normalizePhonetic(name);
+              const nameConsonants = getConsonants(name);
+              const isDefaultName = defaultTeamNames.includes(name);
+              const words = text.split(/\s+/).filter(w => w.length >= 2);
+
+              // Controlla trascrizioni note per la lingua corrente
+              const currentLang = lang.substring(0, 2);
+              const transcriptions = knownTranscriptions[currentLang];
+              if (transcriptions && transcriptions[name]) {
+                for (const trans of transcriptions[name]) {
+                  if (text.includes(trans)) return true;
+                }
+              }
+
+              for (const word of words) {
+                const wordNorm = normalizePhonetic(word);
+                const wordConsonants = getConsonants(word);
+
+                // 1. Match esatto
+                if (word === name) return true;
+
+                // 2. Match normalizzato (laser = lazer dopo normalizzazione)
+                if (wordNorm === nameNorm) return true;
+
+                // 3. Match consonantico (lsr = lsr)
+                if (nameConsonants.length >= 2 && wordConsonants.length >= 2) {
+                  if (similarity(nameConsonants, wordConsonants) >= 70) return true;
+                }
+
+                // 4. Match similarità (soglia più bassa per nomi default)
+                const simThreshold = isDefaultName ? 60 : 75;
+                if (similarity(wordNorm, nameNorm) >= simThreshold) return true;
+
+                // 5. Match prefisso/suffisso (prime/ultime 3 lettere)
+                if (word.length >= 4 && name.length >= 4) {
+                  if (wordNorm.substring(0, 3) === nameNorm.substring(0, 3)) return true;
+                  if (wordNorm.slice(-3) === nameNorm.slice(-3)) return true;
+                }
+              }
+              return false;
+            };
+
+            // Funzione per trovare "punto [squadra]" nel testo con fuzzy matching
+            // IMPORTANTE: Il team deve apparire VICINO alla parola "punto", non altrove nel testo
+            const findPuntoTeam = (text) => {
+              const lowerText = text.toLowerCase();
+
+              // Trova la posizione dell'ULTIMA parola "punto" nel testo
+              let lastPuntoPos = -1;
+              for (const pw of puntoWords) {
+                const pos = lowerText.lastIndexOf(pw);
+                if (pos > lastPuntoPos) lastPuntoPos = pos;
+              }
+
+              if (lastPuntoPos === -1) return null;
+
+              // Estrai solo la parte DOPO l'ultima parola "punto" (max 20 caratteri)
+              // Così "punto turbo ... laser" cerca il team solo dopo l'ultimo "punto"
+              const afterPunto = lowerText.substring(lastPuntoPos, Math.min(lastPuntoPos + 25, lowerText.length));
+              console.log('🗣️ afterPunto:', afterPunto);
+
+              // Cerca il team nella parte dopo "punto"
+              const matchT1 = matchesTeamName(t1, afterPunto);
+              const matchT2 = matchesTeamName(t2, afterPunto);
+
+              // Se trova entrambi nella stessa zona, prendi quello più vicino a "punto"
+              if (matchT1 && matchT2) {
+                const posT1 = afterPunto.indexOf(t1.substring(0, 3));
+                const posT2 = afterPunto.indexOf(t2.substring(0, 3));
+                return posT1 < posT2 ? 'team1' : 'team2';
+              }
+              if (matchT1) return 'team1';
+              if (matchT2) return 'team2';
+              return null;
+            };
+
+            // Cerca comandi nella NUOVA parte
+            const hasUndo = undoWords.some(w => newPart.includes(w));
+            const hasService = serviceWords.some(w => newPart.includes(w));
+            const hasResult = resultWords.some(w => newPart.includes(w));
+            const hasTime = timeWords.some(w => newPart.includes(w));
+            const hasYes = yesWords.some(w => newPart.includes(w));
+            const hasNo = noWords.some(w => newPart.includes(w));
+            const puntoTeam = findPuntoTeam(newPart);
+
+            // Cooldown check
+            if (now - lastCommandTime < COMMAND_COOLDOWN) {
+              console.log('🗣️ Cooldown attivo, attendo...');
+              return;
+            }
+
+            // PRIORITÀ: Se è attivo il popup del terzo set, gestisci prima YES/NO
+            if (showThirdSetOptionRef.current) {
+              if (hasYes) {
+                console.log('🗣️ Confermato terzo set (native)');
+                lastTranscriptLength = fullCmd.length;
+                lastCommandTime = now;
+                playConfirmSound();
+                setTimeout(() => confirmThirdSetFromVoice(), 425);
+                return;
+              }
+              if (hasNo) {
+                console.log('🗣️ Rifiutato terzo set (native)');
+                lastTranscriptLength = fullCmd.length;
+                lastCommandTime = now;
+                playConfirmSound();
+                setTimeout(() => declineThirdSetFromVoice(), 425);
+                return;
+              }
+            }
+
+            // Processa comandi
+            if (puntoTeam) {
+              console.log('🗣️ Punto per:', puntoTeam, '| t1:', t1, 't2:', t2);
+              lastTranscriptLength = fullCmd.length;
+              lastCommandTime = now;
+              playConfirmSound(); // Suono conferma
+              setTimeout(() => addPointFromVoice(puntoTeam), 425); // Delay per sentire il beep
+              return;
+            }
+
+            if (hasUndo) {
+              console.log('🗣️ Annulla');
+              lastTranscriptLength = fullCmd.length;
+              lastCommandTime = now;
+              playConfirmSound();
+              setTimeout(() => undoFromVoice(), 425);
+              return;
+            }
+
+            if (hasService) {
+              console.log('🗣️ Servizio');
+              lastTranscriptLength = fullCmd.length;
+              lastCommandTime = now;
+              playConfirmSound();
+              setTimeout(() => announceServiceFromVoice(), 425);
+              return;
+            }
+
+            if (hasResult) {
+              console.log('🗣️ Risultato');
+              lastTranscriptLength = fullCmd.length;
+              lastCommandTime = now;
+              playConfirmSound();
+              setTimeout(() => announceResultFromVoice(), 425);
+              return;
+            }
+
+            if (hasTime) {
+              console.log('🗣️ Tempo');
+              lastTranscriptLength = fullCmd.length;
+              lastCommandTime = now;
+              playConfirmSound();
+              setTimeout(() => announceTimeFromVoice(), 425);
+              return;
+            }
+
+            // Se è final, resetta il tracking
+            if (isFinal) {
+              lastTranscriptLength = 0;
+            }
+          };
+
+          window.NativeSpeech.onStart = () => {
+            setIsListening(true);
+            setMicStatus('🗣️ iOS Native');
+            // Suono solo se attivazione manuale (non restart automatico post-TTS)
+            if (!isAutoRestartRef.current) {
+              playMicOnSound();
+            }
+            isAutoRestartRef.current = false; // Reset flag
+          };
+
+          window.NativeSpeech.onEnd = () => {
+            // Il native speech riavvia automaticamente
+          };
+
+          window.NativeSpeech.onError = (error) => {
+            console.error('🗣️ Native speech error:', error);
+          };
+
+          // Avvia il riconoscimento nativo
+          window.NativeSpeech.start(lang);
+          return;
+        }
+
+        console.log('🎤 Using Web Speech API (fallback)');
+
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
           setMicStatus('❌ Browser non supportato');
           return;
@@ -5015,16 +6598,19 @@
         const UNDO_COOLDOWN = 3000; // 3 secondi tra un annulla e l'altro
         
         recognition.onresult = (event) => {
-          // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
-          // Evita che l'app senta se stessa (es. "annullato" -> undo duplicato)
-          if (isSpeakingRef.current) {
-            console.log('Comando ignorato: app sta parlando');
-            return;
-          }
-
           const last = event.results.length - 1;
           const result = event.results[last];
           const command = result[0].transcript.toLowerCase().trim();
+
+          // ANTI-FEEDBACK: Ignora comandi mentre l'app sta parlando
+          // Evita che l'app senta se stessa (es. "Al servizio" -> comando servizio)
+          // IMPORTANTE: Aggiorniamo lastProcessedCommand/Time per "consumare" il comando
+          if (isSpeakingRef.current) {
+            console.log('Comando ignorato: app sta parlando -', command);
+            lastProcessedCommand = command;
+            lastProcessedTime = Date.now();
+            return;
+          }
 
           // Usa i refs per avere sempre i valori aggiornati
           const t1 = team1NameRef.current.toLowerCase();
@@ -5495,18 +7081,25 @@
       }, [addPointFromVoice, undoFromVoice, resetFromVoice, announceResultFromVoice, unlockAudio, playMicOnSound]);
 
       const stopListening = useCallback(() => {
+        // Ferma Native Speech se attivo
+        if (window.NativeSpeech && window.NativeSpeech.isListening) {
+          console.log('🗣️ Stopping Native Speech');
+          window.NativeSpeech.stop();
+        }
+
+        // Ferma Web Speech API se attivo
         if (recognitionRef.current) {
           recognitionRef.current.stop();
           recognitionRef.current = null;
         }
-        
+
         // BLUETOOTH FIX: Rilascia lo stream audio quando fermiamo il riconoscimento
         if (audioStreamRef.current) {
           audioStreamRef.current.getTracks().forEach(track => track.stop());
           audioStreamRef.current = null;
           console.log('🎧 Audio stream rilasciato');
         }
-        
+
         setIsListening(false);
         setMicStatus('🎤 Premi per attivare');
         playMicOffSound(); // Suono AirPods: mic disattivato
@@ -5679,8 +7272,6 @@
       };
 
       const testVoice = (voice) => {
-        window.speechSynthesis.cancel();
-        
         // Frasi di test per ogni lingua
         const testPhrases = {
           it: 'Quindici zero. Game Blu. Blu avanti tre a due.',
@@ -5691,23 +7282,99 @@
           de: 'Fünfzehn null. Spiel Blau. Blau führt drei zu zwei.',
           fi: 'Viisitoista nolla. Peli Sininen. Sininen johtaa kolme kaksi.'
         };
-        
-        const utterance = new SpeechSynthesisUtterance(testPhrases[language] || testPhrases.it);
+
+        const testText = testPhrases[language] || testPhrases.it;
+
+        // Se è una voce nativa iOS, usa NativeTTS
+        if (voice.isNative && window.NativeTTS && window.NativeTTS.isAvailable) {
+          console.log('🔊 Testing native voice:', voice.originalName);
+          window.NativeTTS.setVoice(voice.identifier);
+
+          // Tutte le voci a 0.96
+          const voiceSpeedMultiplier = {
+            'Federica': 0.96, 'Luca': 0.96, 'Emma': 0.96, 'Alice': 0.96,
+            'Paola': 0.96, 'Elsa': 0.96,
+            'Samantha': 0.96, 'Karen': 0.96, 'Daniel': 0.96, 'Moira': 0.96, 'Tessa': 0.96,
+            'Monica': 0.96, 'Paulina': 0.96, 'Jorge': 0.96,
+            'Amelie': 0.96, 'Audrey': 0.96, 'Thomas': 0.96,
+            'Luciana': 0.96, 'Joana': 0.96,
+            'Anna': 0.96, 'Helena': 0.96, 'Markus': 0.96,
+            'Satu': 0.96, 'Onni': 0.96
+          };
+          const multiplier = voiceSpeedMultiplier[voice.originalName] || 0.96;
+          const testRate = 0.55 * multiplier;
+
+          window.NativeTTS.speak(testText, language, testRate, 1.0, 1.0);
+          return;
+        }
+
+        // Fallback Web Speech API
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(testText);
         utterance.voice = voice;
-        utterance.rate = 0.9;
+        utterance.rate = 0.85;
         utterance.pitch = 1.0;
         window.speechSynthesis.speak(utterance);
       };
 
       const selectVoice = (voice) => {
+        console.log('🔊 selectVoice called:', voice.originalName || voice.name, 'identifier:', voice.identifier);
         setSelectedVoice(voice);
-        speak(t.voiceSelected);
+
+        // Se è una voce nativa iOS, imposta nel bridge nativo
+        if (voice.isNative && window.NativeTTS && window.NativeTTS.isAvailable) {
+          console.log('🔊 Setting native voice:', voice.originalName, voice.identifier);
+          if (voice.identifier) {
+            window.NativeTTS.setVoice(voice.identifier);
+          } else {
+            console.error('🔊 ❌ Voice identifier is missing!');
+          }
+        }
+
+        // Piccolo delay per assicurarsi che setVoice sia completato prima di speak
+        setTimeout(() => {
+          speak(t.voiceSelected);
+        }, 100);
       };
 
       const changeLanguage = (lang) => {
         setLanguage(lang);
-        setSelectedVoice(null); // Reset voce per forzare riselezionare voce nativa
         setShowLanguagePanel(false);
+
+        // Se usiamo voci native, seleziona la migliore per la nuova lingua
+        if (usingNativeVoices && availableVoices.length > 0) {
+          const langVoices = availableVoices.filter(v => v.lang.startsWith(lang));
+          if (langVoices.length > 0) {
+            // Voci preferite per lingua (in ordine di priorità)
+            // NOTA: Le prime voci potrebbero non essere disponibili se l'utente non le ha scaricate
+            const preferredVoices = {
+              'it': ['Federica', 'Luca', 'Paola', 'Alice', 'Emma'],
+              'en': ['Samantha', 'Karen', 'Daniel', 'Moira', 'Tessa', 'Rishi', 'Matilda'],
+              'es': ['Monica', 'Paulina', 'Jorge', 'Diego', 'Marisol'],
+              'fr': ['Amelie', 'Audrey', 'Thomas'],
+              'pt': ['Luciana', 'Joana', 'Felipe', 'Catarina'],
+              'de': ['Anna', 'Helena', 'Markus', 'Petra', 'Yannick'],
+              'fi': ['Satu', 'Onni']
+            };
+            const preferred = preferredVoices[lang] || [];
+
+            // Cerca la prima voce preferita disponibile
+            let bestVoice = null;
+            for (const prefName of preferred) {
+              bestVoice = langVoices.find(v => v.originalName === prefName);
+              if (bestVoice) break;
+            }
+            if (!bestVoice) bestVoice = langVoices[0];
+
+            console.log('🔊 Language changed, selected voice:', bestVoice.originalName, 'identifier:', bestVoice.identifier);
+            setSelectedVoice(bestVoice);
+            if (window.NativeTTS && window.NativeTTS.isAvailable && bestVoice.identifier) {
+              window.NativeTTS.setVoice(bestVoice.identifier);
+            }
+          }
+        } else {
+          setSelectedVoice(null); // Reset voce per forzare riselezionare voce Web
+        }
       };
 
       // Estrai valori dallo stato per il render
@@ -5874,6 +7541,419 @@
                 <div className="intro-loader-bar"></div>
               </div>
             </div>
+
+            {/* ============================================ */}
+            {/* WELCOME BACK - Messaggio quando clicca notifica (INTRO) */}
+            {/* ============================================ */}
+            {showWelcomeBack && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[55]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-6 max-w-sm w-full text-center"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 60px rgba(0, 212, 255, 0.2)'
+                  }}
+                >
+                  <div className="text-5xl mb-4">{welcomeBackTexts[language]?.title?.slice(-2) || '🎾'}</div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    {welcomeBackTexts[language]?.title?.replace(' 🎾', '') || welcomeBackTexts.en.title.replace(' 🎾', '')}
+                  </h2>
+                  <p className="text-cyan-400 font-semibold mb-3">
+                    {welcomeBackTexts[language]?.subtitle || welcomeBackTexts.en.subtitle}
+                  </p>
+                  <p className="text-white/70 text-sm mb-4">
+                    {welcomeBackTexts[language]?.message || welcomeBackTexts.en.message}
+                  </p>
+                  <p className="text-white font-medium mb-5 p-3 rounded-lg" style={{background: 'rgba(0, 212, 255, 0.1)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                    🎁 {welcomeBackTexts[language]?.offer || welcomeBackTexts.en.offer}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setShowWelcomeBack(false);
+                      setShowSurvey(true);
+                      setSurveyStep(0);
+                    }}
+                    className="w-full py-3 rounded-xl font-bold text-lg transition-all"
+                    style={{
+                      background: 'linear-gradient(145deg, #00d4ff, #00a0cc)',
+                      color: 'white',
+                      boxShadow: '0 0 20px rgba(0, 212, 255, 0.4)'
+                    }}
+                  >
+                    {welcomeBackTexts[language]?.button || welcomeBackTexts.en.button}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* SURVEY MODAL - Sondaggio obbligatorio (INTRO) */}
+            {/* ============================================ */}
+            {showSurvey && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[60]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-5 max-w-md w-full max-h-[85vh] overflow-y-auto relative"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 60px rgba(0, 212, 255, 0.2)'
+                  }}
+                >
+                  {/* Progress bar */}
+                  <div className="mb-4">
+                    <div className="text-xs text-white/50 text-center mb-2">
+                      {surveyTranslations[language]?.question || 'Question'} {surveyStep + 1} {surveyTranslations[language]?.of || 'of'} 4
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${((surveyStep + 1) / 4) * 100}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00ff88)'
+                        }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Title */}
+                  <h2 className="text-xl font-bold text-white text-center mb-1">
+                    {surveyTranslations[language]?.title || 'Help us improve 💬'}
+                  </h2>
+                  <p className="text-center text-white/60 text-sm mb-5">
+                    {surveyTranslations[language]?.subtitle || 'Answer 4 quick questions and get 3 free bonus matches!'}
+                  </p>
+
+                  {/* Question 1: Rating */}
+                  {surveyStep === 0 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q1 || 'How did you like the app?'}
+                      </p>
+                      <div className="flex justify-center gap-2 mb-4">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            key={star}
+                            onClick={() => setSurveyAnswers(prev => ({...prev, rating: star}))}
+                            className="text-4xl transition-transform hover:scale-110 active:scale-95"
+                            style={{filter: surveyAnswers.rating >= star ? 'none' : 'grayscale(100%) opacity(0.4)'}}
+                          >
+                            ⭐
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-between text-xs text-white/40 px-2">
+                        <span>{surveyTranslations[language]?.q1_1 || 'Terrible'}</span>
+                        <span>{surveyTranslations[language]?.q1_5 || 'Excellent'}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 2: Improvements */}
+                  {surveyStep === 1 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-2 text-center">
+                        {surveyTranslations[language]?.q2 || 'What could be improved?'}
+                      </p>
+                      <p className="text-xs text-center mb-3" style={{color: surveyAnswers.improvements.length === 0 ? '#ff6b6b' : '#4cd964'}}>
+                        * {surveyTranslations[language]?.selectAtLeastOne || 'Select at least one option'}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q2_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.improvements.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.improvements.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.improvements.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  improvements: prev.improvements.includes(idx)
+                                    ? prev.improvements.filter(i => i !== idx)
+                                    : [...prev.improvements, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {surveyAnswers.improvements.includes(5) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.missingFeaturesText}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, missingFeaturesText: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.missingFeaturesPlaceholder || 'Which features would you like? *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.missingFeaturesText.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.missingFeaturesText.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                        {surveyAnswers.improvements.includes(6) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.improvementsOther}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, improvementsOther: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify... *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.improvementsOther.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.improvementsOther.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 3: Technical problems */}
+                  {surveyStep === 2 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q3 || 'Did you experience technical problems?'}
+                      </p>
+                      <div className="flex justify-center gap-4 mb-4">
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: true}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === true ? 'rgba(0, 212, 255, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === true ? '2px solid #00d4ff' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === true ? '#00d4ff' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_yes || 'Yes'}
+                        </button>
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: false, technicalDescription: ''}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === false ? 'rgba(76, 217, 100, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === false ? '2px solid #4cd964' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === false ? '#4cd964' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_no || 'No'}
+                        </button>
+                      </div>
+                      {surveyAnswers.technicalProblems === true && (
+                        <div className="animate-fadeIn">
+                          <p className="text-white/60 text-sm mb-2">{surveyTranslations[language]?.q3_desc || 'Briefly describe the problem:'} *</p>
+                          <textarea
+                            value={surveyAnswers.technicalDescription}
+                            onChange={(e) => setSurveyAnswers(prev => ({...prev, technicalDescription: e.target.value}))}
+                            className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none resize-none h-24"
+                            style={{border: surveyAnswers.technicalDescription.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                          />
+                          {!surveyAnswers.technicalDescription.trim() && (
+                            <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Question 4: Why not premium */}
+                  {surveyStep === 3 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-2 text-center">
+                        {surveyTranslations[language]?.q4 || "Why didn't you purchase premium?"}
+                      </p>
+                      <p className="text-xs text-center mb-3" style={{color: surveyAnswers.whyNotPremium.length === 0 ? '#ff6b6b' : '#4cd964'}}>
+                        * {surveyTranslations[language]?.selectAtLeastOne || 'Select at least one option'}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q4_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.whyNotPremium.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.whyNotPremium.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.whyNotPremium.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  whyNotPremium: prev.whyNotPremium.includes(idx)
+                                    ? prev.whyNotPremium.filter(i => i !== idx)
+                                    : [...prev.whyNotPremium, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {surveyAnswers.whyNotPremium.includes(6) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.whyNotPremiumOther}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, whyNotPremiumOther: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify... *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.whyNotPremiumOther.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.whyNotPremiumOther.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Navigation buttons */}
+                  <div className="flex gap-3 mt-6">
+                    {surveyStep > 0 && (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev - 1)}
+                        className="flex-1 py-3 rounded-xl font-bold transition-all"
+                        style={{background: 'rgba(255,255,255,0.1)', color: 'white'}}
+                      >
+                        {surveyTranslations[language]?.back || 'Back'}
+                      </button>
+                    )}
+                    {surveyStep < 3 ? (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev + 1)}
+                        disabled={
+                          (surveyStep === 0 && surveyAnswers.rating === 0) ||
+                          (surveyStep === 1 && surveyAnswers.improvements.length === 0) ||
+                          (surveyStep === 1 && surveyAnswers.improvements.includes(5) && !surveyAnswers.missingFeaturesText.trim()) ||
+                          (surveyStep === 1 && surveyAnswers.improvements.includes(6) && !surveyAnswers.improvementsOther.trim()) ||
+                          (surveyStep === 2 && surveyAnswers.technicalProblems === null) ||
+                          (surveyStep === 2 && surveyAnswers.technicalProblems === true && !surveyAnswers.technicalDescription.trim())
+                        }
+                        className="flex-1 py-3 rounded-xl font-bold transition-all disabled:opacity-50"
+                        style={{background: 'linear-gradient(145deg, #00d4ff, #00a0cc)', color: 'white'}}
+                      >
+                        {surveyTranslations[language]?.next || 'Next'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={submitSurvey}
+                        disabled={
+                          surveyAnswers.whyNotPremium.length === 0 ||
+                          (surveyAnswers.whyNotPremium.includes(6) && !surveyAnswers.whyNotPremiumOther.trim())
+                        }
+                        className="flex-1 py-3 rounded-xl font-bold transition-all disabled:opacity-50"
+                        style={{background: 'linear-gradient(145deg, #4cd964, #3ab554)', color: 'white'}}
+                      >
+                        {surveyTranslations[language]?.submit || 'Submit and get bonus 🎁'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* BONUS CONFIRM - Messaggio conferma bonus (INTRO) */}
+            {/* ============================================ */}
+            {showBonusConfirm && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[70]" style={{background: 'rgba(0,0,0,0.8)'}}>
+                <div
+                  className="rounded-2xl p-8 max-w-sm w-full text-center animate-bounceIn"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(76, 217, 100, 0.2), rgba(0, 212, 255, 0.1))',
+                    border: '2px solid #4cd964',
+                    boxShadow: '0 0 60px rgba(76, 217, 100, 0.3)'
+                  }}
+                >
+                  <div className="text-6xl mb-4">🎁</div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    {surveyTranslations[language]?.thanks || 'Thanks for your feedback!'}
+                  </h2>
+                  <p className="text-white/80">
+                    {surveyTranslations[language]?.bonusMsg || 'Here are your 3 bonus matches!'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* PROMO POPUP - Urgenza prezzo lancio (INTRO) */}
+            {/* ============================================ */}
+            {showPromoPopup && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[75]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-6 max-w-sm w-full text-center"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '2px solid #ff9500',
+                    boxShadow: '0 0 60px rgba(255, 149, 0, 0.3)'
+                  }}
+                >
+                  <div
+                    className="inline-block px-4 py-1 rounded-full text-sm font-bold mb-4"
+                    style={{background: 'linear-gradient(145deg, #ff9500, #ff6b00)', color: 'white'}}
+                  >
+                    {promoPopupTexts[language]?.badge || promoPopupTexts.en.badge}
+                  </div>
+
+                  <p className="text-white/80 text-lg mb-2">
+                    {promoPopupTexts[language]?.priceLabel || promoPopupTexts.en.priceLabel}
+                  </p>
+
+                  <div className="text-5xl font-bold mb-2" style={{color: '#4cd964'}}>
+                    {dynamicPrice || '...'}
+                  </div>
+
+                  <p className="text-white text-xl font-semibold mb-4">
+                    {promoPopupTexts[language]?.ending || promoPopupTexts.en.ending}
+                  </p>
+
+                  <p className="text-yellow-400 font-medium mb-5">
+                    {promoPopupTexts[language]?.urgency || promoPopupTexts.en.urgency}
+                  </p>
+
+                  <button
+                    onClick={() => {
+                      setShowPromoPopup(false);
+                      setShowPaywall(true);
+                    }}
+                    className="w-full py-4 rounded-xl font-bold text-lg transition-all mb-3"
+                    style={{
+                      background: 'linear-gradient(145deg, #4cd964, #3ab554)',
+                      color: 'white',
+                      boxShadow: '0 0 20px rgba(76, 217, 100, 0.4)'
+                    }}
+                  >
+                    {language === 'it' ? `🎁 ACQUISTA ORA - ${dynamicPrice || '...'}` :
+                     language === 'es' ? `🎁 COMPRAR AHORA - ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `🎁 ACHETER - ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `🎁 COMPRAR AGORA - ${dynamicPrice || '...'}` :
+                     language === 'de' ? `🎁 JETZT KAUFEN - ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `🎁 OSTA NYT - ${dynamicPrice || '...'}` :
+                     `🎁 BUY NOW - ${dynamicPrice || '...'}`}
+                  </button>
+
+                  <button
+                    onClick={() => setShowPromoPopup(false)}
+                    className="text-white/50 text-sm hover:text-white/80 transition-colors"
+                  >
+                    {promoPopupTexts[language]?.later || promoPopupTexts.en.later}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         );
       }
@@ -6037,13 +8117,13 @@
                     ></div>
                     <span className="text-2xl">♾️</span>
                     <span className="relative z-10">
-                      {language === 'it' ? 'PARTITE ILLIMITATE — €3,99' :
-                       language === 'es' ? 'PARTIDOS ILIMITADOS — €3,99' :
-                       language === 'fr' ? 'MATCHS ILLIMITÉS — €3,99' :
-                       language === 'pt' ? 'PARTIDAS ILIMITADAS — €3,99' :
-                       language === 'de' ? 'UNBEGRENZTE MATCHES — €3,99' :
-                       language === 'fi' ? 'RAJATTOMAT OTTELUT — €3,99' :
-                       'UNLIMITED MATCHES — €3.99'}
+                      {language === 'it' ? `PARTITE ILLIMITATE — ${dynamicPrice || '...'}` :
+                       language === 'es' ? `PARTIDOS ILIMITADOS — ${dynamicPrice || '...'}` :
+                       language === 'fr' ? `MATCHS ILLIMITÉS — ${dynamicPrice || '...'}` :
+                       language === 'pt' ? `PARTIDAS ILIMITADAS — ${dynamicPrice || '...'}` :
+                       language === 'de' ? `UNBEGRENZTE MATCHES — ${dynamicPrice || '...'}` :
+                       language === 'fi' ? `RAJATTOMAT OTTELUT — ${dynamicPrice || '...'}` :
+                       `UNLIMITED MATCHES — ${dynamicPrice || '...'}`}
                     </span>
                   </button>
                 )}
@@ -6085,8 +8165,8 @@
                 </button>
               </div>
               
-              {/* Lingua e Supporto */}
-              <div className="mt-8 flex items-center justify-center gap-3 flex-wrap animate-splash-footer">
+              {/* Lingua */}
+              <div className="mt-8 flex items-center justify-center animate-splash-footer">
                 <button
                   onClick={() => setShowLanguagePanel(true)}
                   className="px-4 py-2 rounded-full text-sm flex items-center gap-2 transition-colors"
@@ -6099,42 +8179,15 @@
                   <GlobeIcon size={20} />
                   <span className="font-semibold">{language.toUpperCase()}</span>
                 </button>
-                <button
-                  onClick={() => {
-                    const subject = encodeURIComponent('PadelVoice Pro - Segnalazione');
-                    const body = encodeURIComponent(language === 'it' ? 
-                      'Ciao,\n\nVorrei segnalare il seguente problema:\n\n[Descrivi qui il problema]\n\nGrazie!' :
-                      language === 'es' ? 
-                      'Hola,\n\nQuisiera reportar el siguiente problema:\n\n[Describe el problema aquí]\n\n¡Gracias!' :
-                      language === 'fr' ? 
-                      'Bonjour,\n\nJe souhaite signaler le problème suivant:\n\n[Décrivez le problème ici]\n\nMerci!' :
-                      language === 'pt' ?
-                      'Olá,\n\nGostaria de relatar o seguinte problema:\n\n[Descreva o problema aqui]\n\nObrigado!' :
-                      language === 'de' ?
-                      'Hallo,\n\nIch möchte folgendes Problem melden:\n\n[Beschreiben Sie das Problem hier]\n\nDanke!' :
-                      language === 'fi' ?
-                      'Hei,\n\nHaluaisin ilmoittaa seuraavasta ongelmasta:\n\n[Kuvaile ongelma tähän]\n\nKiitos!' :
-                      'Hi,\n\nI would like to report the following issue:\n\n[Describe the problem here]\n\nThank you!'
-                    );
-                    window.location.href = `mailto:padelvoicepro@gmail.com?subject=${subject}&body=${body}`;
-                  }}
-                  className="px-4 py-2 rounded-full text-sm flex items-center gap-2 transition-colors"
-                  style={{
-                    background: 'rgba(0, 212, 255, 0.08)',
-                    color: 'rgba(255, 255, 255, 0.5)',
-                    border: '1px solid rgba(0, 212, 255, 0.15)'
-                  }}
-                >
-                  <span>✉️</span>
-                  <span className="font-semibold">{language === 'it' ? 'SUPPORTO' : language === 'es' ? 'SOPORTE' : language === 'fr' ? 'SUPPORT' : language === 'pt' ? 'SUPORTE' : language === 'de' ? 'SUPPORT' : language === 'fi' ? 'TUKI' : 'SUPPORT'}</span>
-                </button>
               </div>
             </div>
             
             {/* Footer */}
-            <div className="relative z-10 pb-6 text-center">
+            <div
+              className="relative z-10 pb-6 text-center select-none"
+            >
               <p className="text-xs font-medium tracking-wider" style={{color: 'rgba(0, 212, 255, 0.3)'}}>
-                v2.0 — VOICE CONTROLLED
+                v1.0.8 — VOICE CONTROLLED
               </p>
             </div>
             
@@ -6227,7 +8280,7 @@
                     <button onClick={() => { setShowTrialMessage(false); setShowPaywall(true); }} className="w-full py-3 rounded-xl font-bold transition-all active:scale-95" style={{
                       background: 'transparent', color: '#00d4ff', border: '1px solid rgba(0, 212, 255, 0.5)'
                     }}>
-                      {language === 'it' ? 'PARTITE ILLIMITATE — €3,99' : language === 'es' ? 'PARTIDOS ILIMITADOS — €3,99' : language === 'fr' ? 'MATCHS ILLIMITÉS — €3,99' : language === 'pt' ? 'PARTIDAS ILIMITADAS — €3,99' : language === 'de' ? 'UNBEGRENZTE MATCHES — €3,99' : language === 'fi' ? 'RAJATTOMAT OTTELUT — €3,99' : 'UNLIMITED MATCHES — €3.99'}
+                      {language === 'it' ? `PARTITE ILLIMITATE — ${dynamicPrice || '...'}` : language === 'es' ? `PARTIDOS ILIMITADOS — ${dynamicPrice || '...'}` : language === 'fr' ? `MATCHS ILLIMITÉS — ${dynamicPrice || '...'}` : language === 'pt' ? `PARTIDAS ILIMITADAS — ${dynamicPrice || '...'}` : language === 'de' ? `UNBEGRENZTE MATCHES — ${dynamicPrice || '...'}` : language === 'fi' ? `RAJATTOMAT OTTELUT — ${dynamicPrice || '...'}` : `UNLIMITED MATCHES — ${dynamicPrice || '...'}`}
                     </button>
                   </div>
                 </div>
@@ -6399,16 +8452,18 @@
                   
                   {/* Price and CTA */}
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (window.PadelVoicePurchase) {
                         window.PadelVoicePurchase.buyPremium();
                       } else {
-                        if (confirm(language === 'it' ? 'Sbloccare partite illimitate per €3,99?' : language === 'fi' ? 'Avaa rajattomat ottelut hintaan €3,99?' : 'Unlock unlimited matches for €3.99?')) {
-                          setIsPremium(true);
-                          localStorage.setItem('isPremium', 'true');
-                          setShowPaywall(false);
-                          alert(language === 'it' ? '🎉 Grazie! Partite illimitate sbloccate!' : language === 'fi' ? '🎉 Kiitos! Rajattomat ottelut avattu!' : '🎉 Thanks! Unlimited matches unlocked!');
-                        }
+                        // In-App Purchase non disponibile - mostra errore
+                        alert(language === 'it' ? 'Acquisto non disponibile. Riprova tra qualche secondo.' :
+                              language === 'es' ? 'Compra no disponible. Intenta de nuevo en unos segundos.' :
+                              language === 'fr' ? 'Achat non disponible. Réessayez dans quelques secondes.' :
+                              language === 'pt' ? 'Compra não disponível. Tente novamente em alguns segundos.' :
+                              language === 'de' ? 'Kauf nicht verfügbar. Versuchen Sie es in einigen Sekunden erneut.' :
+                              language === 'fi' ? 'Osto ei ole käytettävissä. Yritä uudelleen muutaman sekunnin kuluttua.' :
+                              'Purchase not available. Please try again in a few seconds.');
                       }
                     }}
                     className="w-full py-4 rounded-2xl text-lg font-bold transition-all active:scale-95"
@@ -6418,13 +8473,13 @@
                       boxShadow: '0 0 30px rgba(0, 212, 255, 0.5)'
                     }}
                   >
-                    {language === 'it' ? 'SBLOCCA — €3,99' : 
-                     language === 'es' ? 'DESBLOQUEAR — €3,99' :
-                     language === 'fr' ? 'DÉBLOQUER — €3,99' :
-                     language === 'pt' ? 'DESBLOQUEAR — €3,99' :
-                     language === 'de' ? 'FREISCHALTEN — €3,99' :
-                     language === 'fi' ? 'AVAA — €3,99' :
-                     'UNLOCK — €3.99'}
+                    {language === 'it' ? `SBLOCCA — ${dynamicPrice || '...'}` :
+                     language === 'es' ? `DESBLOQUEAR — ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `DÉBLOQUER — ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `DESBLOQUEAR — ${dynamicPrice || '...'}` :
+                     language === 'de' ? `FREISCHALTEN — ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `AVAA — ${dynamicPrice || '...'}` :
+                     `UNLOCK — ${dynamicPrice || '...'}`}
                   </button>
                   
                   {/* One-time purchase note */}
@@ -6713,6 +8768,445 @@
                 </div>
               </div>
             )}
+
+            {/* ============================================ */}
+            {/* WELCOME BACK - Messaggio quando clicca notifica (HOME) */}
+            {/* ============================================ */}
+            {showWelcomeBack && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[55]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-6 max-w-sm w-full text-center"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '2px solid #00d4ff',
+                    boxShadow: '0 0 60px rgba(0, 212, 255, 0.3)'
+                  }}
+                >
+                  <div className="text-6xl mb-4">🎾</div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    {welcomeBackTexts[language]?.title || welcomeBackTexts.en.title}
+                  </h2>
+                  <p className="text-sm font-semibold mb-3" style={{color: '#00d4ff'}}>
+                    {welcomeBackTexts[language]?.subtitle || welcomeBackTexts.en.subtitle}
+                  </p>
+                  <p className="text-white/70 text-sm mb-4">
+                    {welcomeBackTexts[language]?.message || welcomeBackTexts.en.message}
+                  </p>
+                  <div className="p-3 rounded-xl mb-5" style={{background: 'rgba(76, 217, 100, 0.15)', border: '1px solid rgba(76, 217, 100, 0.3)'}}>
+                    <p className="text-sm font-medium" style={{color: '#4cd964'}}>
+                      🎁 {welcomeBackTexts[language]?.offer || welcomeBackTexts.en.offer}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setShowWelcomeBack(false);
+                      setShowSurvey(true);
+                      setSurveyStep(0);
+                    }}
+                    className="w-full py-3 rounded-xl font-bold text-lg transition-all active:scale-95"
+                    style={{
+                      background: 'linear-gradient(145deg, #00d4ff, #00a0cc)',
+                      color: 'white',
+                      boxShadow: '0 0 20px rgba(0, 212, 255, 0.4)'
+                    }}
+                  >
+                    {welcomeBackTexts[language]?.button || welcomeBackTexts.en.button}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* SURVEY MODAL - Sondaggio obbligatorio (HOME) */}
+            {/* ============================================ */}
+            {showSurvey && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[60]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-5 max-w-md w-full max-h-[85vh] overflow-y-auto relative"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 60px rgba(0, 212, 255, 0.2)'
+                  }}
+                >
+                  {/* Progress bar */}
+                  <div className="mb-4">
+                    <div className="text-xs text-white/50 text-center mb-2">
+                      {surveyTranslations[language]?.question || 'Question'} {surveyStep + 1} {surveyTranslations[language]?.of || 'of'} 4
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${((surveyStep + 1) / 4) * 100}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00ff88)'
+                        }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Title */}
+                  <h2 className="text-xl font-bold text-white text-center mb-1">
+                    {surveyTranslations[language]?.title || 'Help us improve 💬'}
+                  </h2>
+                  <p className="text-center text-white/60 text-sm mb-5">
+                    {surveyTranslations[language]?.subtitle || 'Answer 4 quick questions and get 3 free bonus matches!'}
+                  </p>
+
+                  {/* Question 1: Rating */}
+                  {surveyStep === 0 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q1 || 'How did you like the app?'}
+                      </p>
+                      <div className="flex justify-center gap-2 mb-4">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            key={star}
+                            onClick={() => setSurveyAnswers(prev => ({...prev, rating: star}))}
+                            className="text-4xl transition-transform hover:scale-110 active:scale-95"
+                            style={{filter: surveyAnswers.rating >= star ? 'none' : 'grayscale(100%) opacity(0.4)'}}
+                          >
+                            ⭐
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-between text-xs text-white/40 px-2">
+                        <span>{surveyTranslations[language]?.q1_1 || 'Terrible'}</span>
+                        <span>{surveyTranslations[language]?.q1_5 || 'Excellent'}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 2: Improvements - ALMENO UN'OPZIONE OBBLIGATORIA (HOME) */}
+                  {surveyStep === 1 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-2 text-center">
+                        {surveyTranslations[language]?.q2 || 'What could be improved?'}
+                      </p>
+                      <p
+                        className="text-xs text-center mb-3"
+                        style={{color: surveyAnswers.improvements.length === 0 ? '#ff6b6b' : '#4cd964'}}
+                      >
+                        * {surveyTranslations[language]?.selectAtLeastOne || 'Select at least one option'}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q2_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.improvements.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.improvements.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.improvements.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  improvements: prev.improvements.includes(idx)
+                                    ? prev.improvements.filter(i => i !== idx)
+                                    : [...prev.improvements, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {/* Box di testo per "Mancano funzionalità" (indice 5) - OBBLIGATORIO */}
+                        {surveyAnswers.improvements.includes(5) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.missingFeaturesText}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, missingFeaturesText: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.missingFeaturesPlaceholder || 'Which features would you like? *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.missingFeaturesText.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.missingFeaturesText.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                        {/* Box di testo per "Altro" (indice 6) - OBBLIGATORIO */}
+                        {surveyAnswers.improvements.includes(6) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.improvementsOther}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, improvementsOther: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify... *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.improvementsOther.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.improvementsOther.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 3: Technical problems */}
+                  {surveyStep === 2 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q3 || 'Did you experience technical problems?'}
+                      </p>
+                      <div className="flex justify-center gap-4 mb-4">
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: true}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === true ? 'rgba(0, 212, 255, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === true ? '2px solid #00d4ff' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === true ? '#00d4ff' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_yes || 'Yes'}
+                        </button>
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: false, technicalDescription: ''}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === false ? 'rgba(76, 217, 100, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === false ? '2px solid #4cd964' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === false ? '#4cd964' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_no || 'No'}
+                        </button>
+                      </div>
+                      {surveyAnswers.technicalProblems === true && (
+                        <div className="animate-fadeIn">
+                          <p className="text-white/60 text-sm mb-2">{surveyTranslations[language]?.q3_desc || 'Briefly describe the problem:'} *</p>
+                          <textarea
+                            value={surveyAnswers.technicalDescription}
+                            onChange={(e) => setSurveyAnswers(prev => ({...prev, technicalDescription: e.target.value}))}
+                            className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none resize-none h-24"
+                            style={{border: surveyAnswers.technicalDescription.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                          />
+                          {!surveyAnswers.technicalDescription.trim() && (
+                            <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Question 4: Why not premium - ALMENO UN'OPZIONE OBBLIGATORIA (HOME) */}
+                  {surveyStep === 3 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-2 text-center">
+                        {surveyTranslations[language]?.q4 || "Why didn't you purchase premium?"}
+                      </p>
+                      <p
+                        className="text-xs text-center mb-3"
+                        style={{color: surveyAnswers.whyNotPremium.length === 0 ? '#ff6b6b' : '#4cd964'}}
+                      >
+                        * {surveyTranslations[language]?.selectAtLeastOne || 'Select at least one option'}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q4_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.whyNotPremium.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.whyNotPremium.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.whyNotPremium.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  whyNotPremium: prev.whyNotPremium.includes(idx)
+                                    ? prev.whyNotPremium.filter(i => i !== idx)
+                                    : [...prev.whyNotPremium, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {/* Box di testo per "Altro" (indice 6) - OBBLIGATORIO */}
+                        {surveyAnswers.whyNotPremium.includes(6) && (
+                          <div className="mt-2">
+                            <input
+                              type="text"
+                              value={surveyAnswers.whyNotPremiumOther}
+                              onChange={(e) => setSurveyAnswers(prev => ({...prev, whyNotPremiumOther: e.target.value}))}
+                              placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify... *'}
+                              className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none"
+                              style={{border: surveyAnswers.whyNotPremiumOther.trim() ? '1px solid rgba(0, 212, 255, 0.3)' : '1px solid rgba(255, 107, 107, 0.5)'}}
+                            />
+                            {!surveyAnswers.whyNotPremiumOther.trim() && (
+                              <p className="text-xs mt-1" style={{color: '#ff6b6b'}}>* {surveyTranslations[language]?.required || 'Required'}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Navigation buttons con validazione */}
+                  <div className="flex gap-3 mt-6">
+                    {surveyStep > 0 && (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev - 1)}
+                        className="flex-1 py-3 rounded-xl font-bold transition-all"
+                        style={{background: 'rgba(255,255,255,0.1)', color: 'white'}}
+                      >
+                        {surveyTranslations[language]?.back || 'Back'}
+                      </button>
+                    )}
+                    {surveyStep < 3 ? (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev + 1)}
+                        disabled={
+                          // Q1: deve dare un rating
+                          (surveyStep === 0 && surveyAnswers.rating === 0) ||
+                          // Q2: deve selezionare almeno un'opzione
+                          (surveyStep === 1 && surveyAnswers.improvements.length === 0) ||
+                          // Q2: se "Mancano funzionalità" selezionato, deve specificare
+                          (surveyStep === 1 && surveyAnswers.improvements.includes(5) && !surveyAnswers.missingFeaturesText.trim()) ||
+                          // Q2: se "Altro" selezionato, deve specificare
+                          (surveyStep === 1 && surveyAnswers.improvements.includes(6) && !surveyAnswers.improvementsOther.trim()) ||
+                          // Q3: deve rispondere Sì o No
+                          (surveyStep === 2 && surveyAnswers.technicalProblems === null) ||
+                          // Q3: se Sì, deve descrivere il problema
+                          (surveyStep === 2 && surveyAnswers.technicalProblems === true && !surveyAnswers.technicalDescription.trim())
+                        }
+                        className="flex-1 py-3 rounded-xl font-bold transition-all disabled:opacity-50"
+                        style={{
+                          background: 'linear-gradient(145deg, #00d4ff, #00a0cc)',
+                          color: 'white'
+                        }}
+                      >
+                        {surveyTranslations[language]?.next || 'Next'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={submitSurvey}
+                        disabled={
+                          // Q4: deve selezionare almeno un'opzione
+                          surveyAnswers.whyNotPremium.length === 0 ||
+                          // Q4: se "Altro" selezionato, deve specificare
+                          (surveyAnswers.whyNotPremium.includes(6) && !surveyAnswers.whyNotPremiumOther.trim())
+                        }
+                        className="flex-1 py-3 rounded-xl font-bold transition-all disabled:opacity-50"
+                        style={{
+                          background: 'linear-gradient(145deg, #4cd964, #3ab554)',
+                          color: 'white'
+                        }}
+                      >
+                        {surveyTranslations[language]?.submit || 'Submit and get bonus 🎁'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* BONUS CONFIRM - Messaggio conferma bonus (HOME) */}
+            {/* ============================================ */}
+            {showBonusConfirm && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[70]" style={{background: 'rgba(0,0,0,0.8)'}}>
+                <div
+                  className="rounded-2xl p-8 max-w-sm w-full text-center animate-bounceIn"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(76, 217, 100, 0.2), rgba(0, 212, 255, 0.1))',
+                    border: '2px solid #4cd964',
+                    boxShadow: '0 0 60px rgba(76, 217, 100, 0.3)'
+                  }}
+                >
+                  <div className="text-6xl mb-4">🎁</div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    {surveyTranslations[language]?.thanks || 'Thanks for your feedback!'}
+                  </h2>
+                  <p className="text-white/80">
+                    {surveyTranslations[language]?.bonusMsg || 'Here are your 3 bonus matches!'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* PROMO POPUP - Popup urgenza prezzo lancio (HOME) */}
+            {/* ============================================ */}
+            {showPromoPopup && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[75]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-6 max-w-sm w-full text-center"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '2px solid #ff9500',
+                    boxShadow: '0 0 60px rgba(255, 149, 0, 0.3)'
+                  }}
+                >
+                  <div
+                    className="inline-block px-4 py-1 rounded-full text-sm font-bold mb-4"
+                    style={{background: 'linear-gradient(145deg, #ff9500, #ff6b00)', color: 'white'}}
+                  >
+                    {promoPopupTexts[language]?.badge || promoPopupTexts.en.badge}
+                  </div>
+
+                  <p className="text-white/80 text-lg mb-2">
+                    {promoPopupTexts[language]?.priceLabel || promoPopupTexts.en.priceLabel}
+                  </p>
+
+                  <div className="text-5xl font-bold mb-2" style={{color: '#4cd964'}}>
+                    {dynamicPrice || '...'}
+                  </div>
+
+                  <p className="text-white text-xl font-semibold mb-4">
+                    {promoPopupTexts[language]?.ending || promoPopupTexts.en.ending}
+                  </p>
+
+                  <p className="text-yellow-400 font-medium mb-5">
+                    {promoPopupTexts[language]?.urgency || promoPopupTexts.en.urgency}
+                  </p>
+
+                  <button
+                    onClick={() => {
+                      setShowPromoPopup(false);
+                      setShowPaywall(true);
+                    }}
+                    className="w-full py-4 rounded-xl font-bold text-lg transition-all mb-3"
+                    style={{
+                      background: 'linear-gradient(145deg, #4cd964, #3ab554)',
+                      color: 'white',
+                      boxShadow: '0 0 20px rgba(76, 217, 100, 0.4)'
+                    }}
+                  >
+                    {language === 'it' ? `🎁 ACQUISTA ORA - ${dynamicPrice || '...'}` :
+                     language === 'es' ? `🎁 COMPRAR AHORA - ${dynamicPrice || '...'}` :
+                     language === 'fr' ? `🎁 ACHETER - ${dynamicPrice || '...'}` :
+                     language === 'pt' ? `🎁 COMPRAR AGORA - ${dynamicPrice || '...'}` :
+                     language === 'de' ? `🎁 JETZT KAUFEN - ${dynamicPrice || '...'}` :
+                     language === 'fi' ? `🎁 OSTA NYT - ${dynamicPrice || '...'}` :
+                     `🎁 BUY NOW - ${dynamicPrice || '...'}`}
+                  </button>
+
+                  <button
+                    onClick={() => setShowPromoPopup(false)}
+                    className="text-white/50 text-sm hover:text-white/80 transition-colors"
+                  >
+                    {promoPopupTexts[language]?.later || promoPopupTexts.en.later}
+                  </button>
+                </div>
+              </div>
+            )}
+
           </div>
         );
       }
@@ -7043,15 +9537,25 @@
                   <h2 className="text-2xl font-bold text-white mb-2">🎙️ <span style={{color: '#00d4ff'}}>{t.selectVoice}</span></h2>
                   
                   {/* Suggerimento per voci Enhanced */}
-                  <div className="rounded-xl p-3 mb-4" style={{background: 'rgba(255, 193, 7, 0.1)', border: '1px solid rgba(255, 193, 7, 0.3)'}}>
-                    <div className="text-xs" style={{color: 'rgba(255, 193, 7, 0.9)'}}>
-                      💡 {language === 'it' ? 'Per una voce più naturale, scarica le voci "Enhanced" o "Premium" dalle impostazioni del tuo dispositivo (Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci)' :
-                          language === 'es' ? 'Para una voz más natural, descarga las voces "Enhanced" o "Premium" desde la configuración de tu dispositivo' :
-                          language === 'fr' ? 'Pour une voix plus naturelle, téléchargez les voix "Enhanced" ou "Premium" depuis les paramètres de votre appareil' :
-                          language === 'pt' ? 'Para uma voz mais natural, baixe as vozes "Enhanced" ou "Premium" nas configurações do seu dispositivo' :
-                          language === 'de' ? 'Für eine natürlichere Stimme laden Sie "Enhanced" oder "Premium" Stimmen in den Geräteeinstellungen herunter' :
-                          language === 'fi' ? 'Luonnollisemman äänen saat lataamalla "Enhanced" tai "Premium" äänet laitteen asetuksista' :
-                          'For a more natural voice, download "Enhanced" or "Premium" voices from your device settings'}
+                  <div className="rounded-xl p-3 mb-4" style={{background: usingNativeVoices ? 'rgba(76, 217, 100, 0.1)' : 'rgba(255, 193, 7, 0.1)', border: usingNativeVoices ? '1px solid rgba(76, 217, 100, 0.3)' : '1px solid rgba(255, 193, 7, 0.3)'}}>
+                    <div className="text-xs" style={{color: usingNativeVoices ? 'rgba(76, 217, 100, 0.9)' : 'rgba(255, 193, 7, 0.9)'}}>
+                      {usingNativeVoices ? (
+                        <>🎙️ {language === 'it' ? 'Voci native iOS attive! Le voci con ⭐ sono Enhanced (qualità premium). Puoi scaricare altre voci da: Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci. Le voci scaricate appariranno automaticamente nell\'app.' :
+                            language === 'es' ? '¡Voces nativas iOS activas! Las voces con ⭐ son Enhanced (calidad premium). Puedes descargar más voces desde: Ajustes → Accesibilidad → Contenido leído en voz alta → Voces. Las voces descargadas aparecerán automáticamente en la app.' :
+                            language === 'fr' ? 'Voix natives iOS actives! Les voix avec ⭐ sont Enhanced (qualité premium). Vous pouvez télécharger d\'autres voix depuis: Réglages → Accessibilité → Contenu énoncé → Voix. Les voix téléchargées apparaîtront automatiquement dans l\'app.' :
+                            language === 'pt' ? 'Vozes nativas iOS ativas! As vozes com ⭐ são Enhanced (qualidade premium). Você pode baixar mais vozes em: Ajustes → Acessibilidade → Conteúdo Falado → Vozes. As vozes baixadas aparecerão automaticamente no app.' :
+                            language === 'de' ? 'Native iOS-Stimmen aktiv! Stimmen mit ⭐ sind Enhanced (Premium-Qualität). Du kannst weitere Stimmen herunterladen unter: Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen. Heruntergeladene Stimmen erscheinen automatisch in der App.' :
+                            language === 'fi' ? 'iOS-natiivit äänet aktiiviset! ⭐-merkityt äänet ovat Enhanced (premium-laatu). Voit ladata lisää ääniä: Asetukset → Esteettömyys → Puhuttu sisältö → Äänet. Ladatut äänet näkyvät automaattisesti sovelluksessa.' :
+                            'Native iOS voices active! Voices with ⭐ are Enhanced (premium quality). You can download more voices from: Settings → Accessibility → Spoken Content → Voices. Downloaded voices will appear automatically in the app.'}</>
+                      ) : (
+                        <>💡 {language === 'it' ? 'Per una voce più naturale, scarica le voci "Enhanced" o "Premium" dalle impostazioni del tuo dispositivo (Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci)' :
+                            language === 'es' ? 'Para una voz más natural, descarga las voces "Enhanced" o "Premium" desde la configuración de tu dispositivo' :
+                            language === 'fr' ? 'Pour une voix plus naturelle, téléchargez les voix "Enhanced" ou "Premium" depuis les paramètres de votre appareil' :
+                            language === 'pt' ? 'Para uma voz mais natural, baixe as vozes "Enhanced" ou "Premium" nas configurações do seu dispositivo' :
+                            language === 'de' ? 'Für eine natürlichere Stimme laden Sie "Enhanced" oder "Premium" Stimmen in den Geräteeinstellungen herunter' :
+                            language === 'fi' ? 'Luonnollisemman äänen saat lataamalla "Enhanced" tai "Premium" äänet laitteen asetuksista' :
+                            'For a more natural voice, download "Enhanced" or "Premium" voices from your device settings'}</>
+                      )}
                     </div>
                   </div>
                   
@@ -7133,9 +9637,9 @@
                       </button>
                     ))}
                   </div>
-                  
-                  <button 
-                    onClick={() => setShowLanguagePanel(false)} 
+
+                  <button
+                    onClick={() => setShowLanguagePanel(false)}
                     className="w-full py-3 rounded-xl font-semibold mt-4 transition-colors"
                     style={{background: 'rgba(0, 212, 255, 0.1)', color: 'white', border: '1px solid rgba(0, 212, 255, 0.2)'}}
                   >{t.close}</button>
@@ -7999,6 +10503,303 @@
                     style={{background: 'rgba(0, 212, 255, 0.15)', border: '1px solid rgba(0, 212, 255, 0.3)', color: '#00d4ff'}}
                   >
                     {t.close}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* SURVEY MODAL - Sondaggio obbligatorio */}
+            {/* ============================================ */}
+            {showSurvey && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[60]" style={{background: 'rgba(0,0,0,0.9)'}}>
+                <div
+                  className="rounded-2xl p-5 max-w-md w-full max-h-[85vh] overflow-y-auto relative"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 60px rgba(0, 212, 255, 0.2)'
+                  }}
+                >
+                  {/* Progress bar */}
+                  <div className="mb-4">
+                    <div className="text-xs text-white/50 text-center mb-2">
+                      {surveyTranslations[language]?.question || 'Question'} {surveyStep + 1} {surveyTranslations[language]?.of || 'of'} 4
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${((surveyStep + 1) / 4) * 100}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00ff88)'
+                        }}
+                      ></div>
+                    </div>
+                  </div>
+
+                  {/* Title */}
+                  <h2 className="text-xl font-bold text-white text-center mb-1">
+                    {surveyTranslations[language]?.title || 'Help us improve 💬'}
+                  </h2>
+                  <p className="text-center text-white/60 text-sm mb-5">
+                    {surveyTranslations[language]?.subtitle || 'Answer 4 quick questions and get 3 free bonus matches!'}
+                  </p>
+
+                  {/* Question 1: Rating */}
+                  {surveyStep === 0 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q1 || 'How did you like the app?'}
+                      </p>
+                      <div className="flex justify-center gap-2 mb-4">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <button
+                            key={star}
+                            onClick={() => setSurveyAnswers(prev => ({...prev, rating: star}))}
+                            className="text-4xl transition-transform hover:scale-110 active:scale-95"
+                            style={{filter: surveyAnswers.rating >= star ? 'none' : 'grayscale(100%) opacity(0.4)'}}
+                          >
+                            ⭐
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-between text-xs text-white/40 px-2">
+                        <span>{surveyTranslations[language]?.q1_1 || 'Terrible'}</span>
+                        <span>{surveyTranslations[language]?.q1_5 || 'Excellent'}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 2: Improvements */}
+                  {surveyStep === 1 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q2 || 'What could be improved?'}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q2_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.improvements.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.improvements.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.improvements.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  improvements: prev.improvements.includes(idx)
+                                    ? prev.improvements.filter(i => i !== idx)
+                                    : [...prev.improvements, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {surveyAnswers.improvements.includes(6) && (
+                          <input
+                            type="text"
+                            value={surveyAnswers.improvementsOther}
+                            onChange={(e) => setSurveyAnswers(prev => ({...prev, improvementsOther: e.target.value}))}
+                            placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify...'}
+                            className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none mt-2"
+                            style={{border: '1px solid rgba(0, 212, 255, 0.2)'}}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Question 3: Technical problems */}
+                  {surveyStep === 2 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q3 || 'Did you experience technical problems?'}
+                      </p>
+                      <div className="flex justify-center gap-4 mb-4">
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: true}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === true ? 'rgba(0, 212, 255, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === true ? '2px solid #00d4ff' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === true ? '#00d4ff' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_yes || 'Yes'}
+                        </button>
+                        <button
+                          onClick={() => setSurveyAnswers(prev => ({...prev, technicalProblems: false, technicalDescription: ''}))}
+                          className="px-8 py-3 rounded-xl font-bold transition-all"
+                          style={{
+                            background: surveyAnswers.technicalProblems === false ? 'rgba(76, 217, 100, 0.2)' : 'rgba(255,255,255,0.05)',
+                            border: surveyAnswers.technicalProblems === false ? '2px solid #4cd964' : '1px solid rgba(255,255,255,0.1)',
+                            color: surveyAnswers.technicalProblems === false ? '#4cd964' : 'white'
+                          }}
+                        >
+                          {surveyTranslations[language]?.q3_no || 'No'}
+                        </button>
+                      </div>
+                      {surveyAnswers.technicalProblems === true && (
+                        <div className="animate-fadeIn">
+                          <p className="text-white/60 text-sm mb-2">{surveyTranslations[language]?.q3_desc || 'Briefly describe the problem:'}</p>
+                          <textarea
+                            value={surveyAnswers.technicalDescription}
+                            onChange={(e) => setSurveyAnswers(prev => ({...prev, technicalDescription: e.target.value}))}
+                            className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none resize-none h-24"
+                            style={{border: '1px solid rgba(0, 212, 255, 0.2)'}}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Question 4: Why not premium */}
+                  {surveyStep === 3 && (
+                    <div className="animate-fadeIn">
+                      <p className="text-white font-semibold mb-4 text-center">
+                        {surveyTranslations[language]?.q4 || "Why didn't you purchase premium?"}
+                      </p>
+                      <div className="space-y-2">
+                        {(surveyTranslations[language]?.q4_opts || []).map((opt, idx) => (
+                          <label
+                            key={idx}
+                            className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                            style={{
+                              background: surveyAnswers.whyNotPremium.includes(idx) ? 'rgba(0, 212, 255, 0.15)' : 'rgba(255,255,255,0.05)',
+                              border: surveyAnswers.whyNotPremium.includes(idx) ? '1px solid rgba(0, 212, 255, 0.4)' : '1px solid transparent'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={surveyAnswers.whyNotPremium.includes(idx)}
+                              onChange={() => {
+                                setSurveyAnswers(prev => ({
+                                  ...prev,
+                                  whyNotPremium: prev.whyNotPremium.includes(idx)
+                                    ? prev.whyNotPremium.filter(i => i !== idx)
+                                    : [...prev.whyNotPremium, idx]
+                                }));
+                              }}
+                              className="w-4 h-4 accent-cyan-400"
+                            />
+                            <span className="text-white/80 text-sm">{opt}</span>
+                          </label>
+                        ))}
+                        {surveyAnswers.whyNotPremium.includes(6) && (
+                          <input
+                            type="text"
+                            value={surveyAnswers.whyNotPremiumOther}
+                            onChange={(e) => setSurveyAnswers(prev => ({...prev, whyNotPremiumOther: e.target.value}))}
+                            placeholder={surveyTranslations[language]?.otherPlaceholder || 'Specify...'}
+                            className="w-full px-3 py-2 rounded-lg bg-black/30 text-white text-sm outline-none mt-2"
+                            style={{border: '1px solid rgba(0, 212, 255, 0.2)'}}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Navigation buttons */}
+                  <div className="flex gap-3 mt-6">
+                    {surveyStep > 0 && (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev - 1)}
+                        className="flex-1 py-3 rounded-xl font-bold transition-all"
+                        style={{background: 'rgba(255,255,255,0.1)', color: 'white'}}
+                      >
+                        {surveyTranslations[language]?.back || 'Back'}
+                      </button>
+                    )}
+                    {surveyStep < 3 ? (
+                      <button
+                        onClick={() => setSurveyStep(prev => prev + 1)}
+                        disabled={surveyStep === 0 && surveyAnswers.rating === 0}
+                        className="flex-1 py-3 rounded-xl font-bold transition-all disabled:opacity-50"
+                        style={{
+                          background: 'linear-gradient(145deg, #00d4ff, #00a0cc)',
+                          color: 'white'
+                        }}
+                      >
+                        {surveyTranslations[language]?.next || 'Next'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={submitSurvey}
+                        className="flex-1 py-3 rounded-xl font-bold transition-all"
+                        style={{
+                          background: 'linear-gradient(145deg, #4cd964, #3ab554)',
+                          color: 'white'
+                        }}
+                      >
+                        {surveyTranslations[language]?.submit || 'Submit and get bonus 🎁'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* BONUS CONFIRM - Messaggio conferma bonus */}
+            {/* ============================================ */}
+            {showBonusConfirm && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[70]" style={{background: 'rgba(0,0,0,0.8)'}}>
+                <div
+                  className="rounded-2xl p-8 max-w-sm w-full text-center animate-bounceIn"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(76, 217, 100, 0.2), rgba(0, 212, 255, 0.1))',
+                    border: '2px solid #4cd964',
+                    boxShadow: '0 0 60px rgba(76, 217, 100, 0.3)'
+                  }}
+                >
+                  <div className="text-6xl mb-4">🎁</div>
+                  <h2 className="text-2xl font-bold text-white mb-2">
+                    {surveyTranslations[language]?.thanks || 'Thanks for your feedback!'}
+                  </h2>
+                  <p className="text-white/80">
+                    {surveyTranslations[language]?.bonusMsg || 'Here are your 3 bonus matches!'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* ABUSE POPUP - Avviso undo eccessivi */}
+            {/* ============================================ */}
+            {showAbusePopup && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[80]" style={{background: 'rgba(0,0,0,0.95)'}}>
+                <div
+                  className="rounded-2xl p-6 max-w-sm w-full text-center"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(255, 50, 50, 0.2), rgba(20, 20, 35, 0.98))',
+                    border: '2px solid #ff4444',
+                    boxShadow: '0 0 60px rgba(255, 50, 50, 0.4)'
+                  }}
+                >
+                  <div className="text-6xl mb-6">🚫</div>
+                  <p className="text-white/90 mb-6 text-lg">
+                    {abusePopupTexts[language]?.message || abusePopupTexts.en.message}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setShowAbusePopup(false);
+                      setConsecutiveUndos(0);
+                      navigateTo('home');
+                    }}
+                    className="w-full py-4 rounded-xl font-bold text-lg transition-all active:scale-95"
+                    style={{
+                      background: 'linear-gradient(145deg, #ff4444, #cc2222)',
+                      color: 'white'
+                    }}
+                  >
+                    {abusePopupTexts[language]?.okButton || abusePopupTexts.en.okButton}
                   </button>
                 </div>
               </div>

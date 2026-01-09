@@ -1,5 +1,5 @@
 ================================================================================
-PADELVOICE PRO - BUILD 23 - STATISTICHE AVANZATE
+PADELVOICE PRO - BUILD 23 - STATISTICHE AVANZATE + ARCHIVIO PARTITE
 Data: 9 Gennaio 2026
 ================================================================================
 
@@ -24,6 +24,18 @@ NUOVE FUNZIONALITA'
    8. Max Punti Consecutivi
    9. Break Effettuati
 
+3. ARCHIVIO PARTITE (NUOVO!)
+   - Salvataggio partite in localStorage
+   - Bottone "Salva Partita" nella schermata fine partita
+   - Bottone "Archivio Partite" nella Home
+   - Modal archivio con:
+     * Statistiche globali (partite, vittorie, sconfitte)
+     * Set vinti/persi, streak, durata media
+     * Win Rate con barra di progresso
+     * Lista partite con dettagli espandibili
+     * Eliminazione singola partita o tutto l'archivio
+   - Traduzioni complete in 7 lingue
+
 BUG FIX
 -------
 
@@ -39,10 +51,11 @@ MIGLIORAMENTI UI
 2. Box statistiche ora tutti separati e uniformi
 3. Rimossa emoji dal box percentuale punti per uniformita'
 4. Label "Punteggio" invece di "Punteggio Finale" (valido durante e dopo partita)
+5. Icona statistiche cambiata da barre (📊) a grafico crescita (📈)
 
 TRADUZIONI
 ----------
-Aggiunte traduzioni per le nuove statistiche in tutte le 7 lingue:
+Aggiunte traduzioni per le nuove statistiche e l'archivio in tutte le 7 lingue:
 - Italiano (IT)
 - Inglese (EN)
 - Spagnolo (ES)
@@ -59,6 +72,8 @@ ITALIANO:
 ---------
 Novita' in questa versione:
 
+- NUOVO: Archivio partite - salva e rivedi tutte le tue partite
+- Statistiche globali: vittorie, sconfitte, streak, win rate
 - Statistiche avanzate: percentuale punti vinti, ritmo partita, durata media game
 - Dettaglio completo per ogni set giocato
 - Nuova organizzazione della schermata statistiche
@@ -69,6 +84,8 @@ ENGLISH:
 --------
 What's new:
 
+- NEW: Match archive - save and review all your matches
+- Global stats: wins, losses, streak, win rate
 - Advanced statistics: points percentage, match tempo, average game duration
 - Complete breakdown for each set played
 - New statistics screen layout
@@ -79,6 +96,8 @@ ESPANOL:
 --------
 Novedades:
 
+- NUEVO: Archivo de partidos - guarda y revisa todos tus partidos
+- Estadisticas globales: victorias, derrotas, racha, porcentaje de victorias
 - Estadisticas avanzadas: porcentaje de puntos, ritmo del partido, duracion media del juego
 - Desglose completo por cada set jugado
 - Nueva organizacion de la pantalla de estadisticas

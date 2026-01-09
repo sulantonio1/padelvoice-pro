@@ -2288,6 +2288,21 @@
       const [showThirdSetOption, setShowThirdSetOption] = useState(false);
       const [pendingMatchWinner, setPendingMatchWinner] = useState(null);
       const [matchDuration, setMatchDuration] = useState('00:00');
+
+      // ============================================
+      // ARCHIVIO PARTITE
+      // ============================================
+      const [showArchive, setShowArchive] = useState(false);
+      const [matchesHistory, setMatchesHistory] = useState(() => {
+        const saved = localStorage.getItem('padelvoice_matches_history');
+        return saved ? JSON.parse(saved) : [];
+      });
+      const [matchSaved, setMatchSaved] = useState(false);
+      const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+      const [deleteConfirmType, setDeleteConfirmType] = useState(null); // 'single' or 'all'
+      const [deleteTargetId, setDeleteTargetId] = useState(null);
+      const [expandedMatchId, setExpandedMatchId] = useState(null);
+
       const statsRef = useRef(stats);
       useEffect(() => { statsRef.current = stats; }, [stats]);
       
@@ -3112,6 +3127,9 @@
       
       // Funzione per iniziare nuova partita
       const startNewMatch = useCallback(() => {
+        // Chiudi eventuali modal aperti
+        setShowArchive(false);
+
         // CHECK FREEMIUM
         if (!isPremium && matchesPlayed >= FREE_MATCHES_LIMIT) {
           setShowPaywall(true);
@@ -3124,6 +3142,7 @@
       // Funzione per confermare tipo partita e iniziare
       const confirmMatchType = useCallback(async (type) => {
         setShowMatchTypeSelector(false);
+        setShowArchive(false); // Assicurati che l'archivio sia chiuso
         setMatchType(type);
         localStorage.setItem('matchType', type);
 
@@ -3330,7 +3349,26 @@
           singleMatch: 'Singolo',
           doubleMatch: 'Doppio',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Salva Partita',
+          matchSaved: 'Salvata ✓',
+          matchArchive: 'Archivio Partite',
+          matches: 'Partite',
+          winsLabel: 'Vittorie',
+          losses: 'Sconfitte',
+          setsWL: 'Set V/P',
+          streak: 'Striscia',
+          average: 'Media',
+          durationLabel: 'Durata',
+          details: 'Dettagli',
+          noMatchesSaved: 'Nessuna partita salvata',
+          playAndSave: 'Gioca e salva le tue partite per vederle qui.',
+          deleteThisMatch: 'Eliminare questa partita?',
+          deleteAll: 'Elimina Tutto',
+          deleteAllMatches: 'Eliminare TUTTE le partite?',
+          actionIrreversible: 'Questa azione è irreversibile',
+          deleteBtn: 'Elimina'
         },
         en: {
           title: 'PadelVoice Pro',
@@ -3466,7 +3504,26 @@
           singleMatch: 'Singles',
           doubleMatch: 'Doubles',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Save Match',
+          matchSaved: 'Saved ✓',
+          matchArchive: 'Match History',
+          matches: 'Matches',
+          winsLabel: 'Wins',
+          losses: 'Losses',
+          setsWL: 'Sets W/L',
+          streak: 'Streak',
+          average: 'Average',
+          durationLabel: 'Duration',
+          details: 'Details',
+          noMatchesSaved: 'No matches saved',
+          playAndSave: 'Play and save your matches to see them here.',
+          deleteThisMatch: 'Delete this match?',
+          deleteAll: 'Delete All',
+          deleteAllMatches: 'Delete ALL matches?',
+          actionIrreversible: 'This action is irreversible',
+          deleteBtn: 'Delete'
         },
         es: {
           title: 'PadelVoice Pro',
@@ -3602,7 +3659,26 @@
           singleMatch: 'Individual',
           doubleMatch: 'Dobles',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Guardar Partido',
+          matchSaved: 'Guardado ✓',
+          matchArchive: 'Historial',
+          matches: 'Partidos',
+          winsLabel: 'Victorias',
+          losses: 'Derrotas',
+          setsWL: 'Sets G/P',
+          streak: 'Racha',
+          average: 'Promedio',
+          durationLabel: 'Duración',
+          details: 'Detalles',
+          noMatchesSaved: 'Sin partidos guardados',
+          playAndSave: 'Juega y guarda tus partidos para verlos aquí.',
+          deleteThisMatch: '¿Eliminar este partido?',
+          deleteAll: 'Eliminar Todo',
+          deleteAllMatches: '¿Eliminar TODOS los partidos?',
+          actionIrreversible: 'Esta acción es irreversible',
+          deleteBtn: 'Eliminar'
         },
         fr: {
           title: 'PadelVoice Pro',
@@ -3738,7 +3814,26 @@
           singleMatch: 'Simple',
           doubleMatch: 'Double',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Sauvegarder',
+          matchSaved: 'Sauvegardé ✓',
+          matchArchive: 'Historique',
+          matches: 'Matchs',
+          winsLabel: 'Victoires',
+          losses: 'Défaites',
+          setsWL: 'Sets G/P',
+          streak: 'Série',
+          average: 'Moyenne',
+          durationLabel: 'Durée',
+          details: 'Détails',
+          noMatchesSaved: 'Aucun match sauvegardé',
+          playAndSave: 'Jouez et sauvegardez vos matchs pour les voir ici.',
+          deleteThisMatch: 'Supprimer ce match?',
+          deleteAll: 'Tout Supprimer',
+          deleteAllMatches: 'Supprimer TOUS les matchs?',
+          actionIrreversible: 'Cette action est irréversible',
+          deleteBtn: 'Supprimer'
         },
         pt: {
           title: 'PadelVoice Pro',
@@ -3876,7 +3971,26 @@
           singleMatch: 'Simples',
           doubleMatch: 'Duplas',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Salvar Partida',
+          matchSaved: 'Salvo ✓',
+          matchArchive: 'Histórico',
+          matches: 'Partidas',
+          winsLabel: 'Vitórias',
+          losses: 'Derrotas',
+          setsWL: 'Sets V/D',
+          streak: 'Sequência',
+          average: 'Média',
+          durationLabel: 'Duração',
+          details: 'Detalhes',
+          noMatchesSaved: 'Nenhuma partida salva',
+          playAndSave: 'Jogue e salve suas partidas para vê-las aqui.',
+          deleteThisMatch: 'Excluir esta partida?',
+          deleteAll: 'Excluir Tudo',
+          deleteAllMatches: 'Excluir TODAS as partidas?',
+          actionIrreversible: 'Esta ação é irreversível',
+          deleteBtn: 'Excluir'
         },
         de: {
           title: 'PadelVoice Pro',
@@ -4014,7 +4128,26 @@
           singleMatch: 'Einzel',
           doubleMatch: 'Doppel',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Spiel Speichern',
+          matchSaved: 'Gespeichert ✓',
+          matchArchive: 'Spielverlauf',
+          matches: 'Spiele',
+          winsLabel: 'Siege',
+          losses: 'Niederlagen',
+          setsWL: 'Sätze G/V',
+          streak: 'Serie',
+          average: 'Durchschnitt',
+          durationLabel: 'Dauer',
+          details: 'Details',
+          noMatchesSaved: 'Keine Spiele gespeichert',
+          playAndSave: 'Spiele und speichere deine Spiele, um sie hier zu sehen.',
+          deleteThisMatch: 'Dieses Spiel löschen?',
+          deleteAll: 'Alles Löschen',
+          deleteAllMatches: 'ALLE Spiele löschen?',
+          actionIrreversible: 'Diese Aktion ist unwiderruflich',
+          deleteBtn: 'Löschen'
         },
         fi: {
           title: 'PadelVoice Pro',
@@ -4152,7 +4285,26 @@
           singleMatch: 'Kaksinpeli',
           doubleMatch: 'Nelinpeli',
           singleDesc: '1 vs 1',
-          doubleDesc: '2 vs 2'
+          doubleDesc: '2 vs 2',
+          // Archive translations
+          saveMatch: 'Tallenna Ottelu',
+          matchSaved: 'Tallennettu ✓',
+          matchArchive: 'Otteluarkisto',
+          matches: 'Ottelut',
+          winsLabel: 'Voitot',
+          losses: 'Häviöt',
+          setsWL: 'Erät V/H',
+          streak: 'Putki',
+          average: 'Keskim.',
+          durationLabel: 'Kesto',
+          details: 'Tiedot',
+          noMatchesSaved: 'Ei tallennettuja otteluita',
+          playAndSave: 'Pelaa ja tallenna ottelut nähdäksesi ne täällä.',
+          deleteThisMatch: 'Poista tämä ottelu?',
+          deleteAll: 'Poista Kaikki',
+          deleteAllMatches: 'Poista KAIKKI ottelut?',
+          actionIrreversible: 'Tätä toimintoa ei voi kumota',
+          deleteBtn: 'Poista'
         }
       };
 
@@ -5759,6 +5911,131 @@
           setNameHintShownThisMatch(true);
         }, 1000);
       }, [t, speak]);
+
+      // ===========================================
+      // FUNZIONI ARCHIVIO PARTITE
+      // ===========================================
+
+      // Salva la partita corrente nell'archivio
+      const saveMatchToArchive = useCallback(() => {
+        if (matchSaved) return; // Già salvata
+
+        const newMatch = {
+          id: Date.now(),
+          date: new Date().toISOString(),
+          team1Name: team1Name,
+          team2Name: team2Name,
+          team1Sets: gameState.bluSets,
+          team2Sets: gameState.redSets,
+          setHistory: stats.setHistory || [],
+          stats: {
+            bluTotalPoints: stats.bluTotalPoints,
+            redTotalPoints: stats.redTotalPoints,
+            bluBreaks: stats.bluBreaks,
+            redBreaks: stats.redBreaks,
+            bluMaxConsecutive: stats.bluMaxConsecutive,
+            redMaxConsecutive: stats.redMaxConsecutive
+          },
+          duration: matchDuration,
+          winner: gameState.bluSets > gameState.redSets ? 1 : 2
+        };
+
+        const updatedHistory = [newMatch, ...matchesHistory];
+        setMatchesHistory(updatedHistory);
+        localStorage.setItem('padelvoice_matches_history', JSON.stringify(updatedHistory));
+        setMatchSaved(true);
+      }, [matchSaved, team1Name, team2Name, gameState, stats, matchDuration, matchesHistory]);
+
+      // Elimina una singola partita
+      const deleteMatch = useCallback((id) => {
+        const updatedHistory = matchesHistory.filter(m => m.id !== id);
+        setMatchesHistory(updatedHistory);
+        localStorage.setItem('padelvoice_matches_history', JSON.stringify(updatedHistory));
+        setShowDeleteConfirm(false);
+        setDeleteTargetId(null);
+        setExpandedMatchId(null);
+      }, [matchesHistory]);
+
+      // Elimina tutto l'archivio
+      const deleteAllMatches = useCallback(() => {
+        setMatchesHistory([]);
+        localStorage.setItem('padelvoice_matches_history', JSON.stringify([]));
+        setShowDeleteConfirm(false);
+        setExpandedMatchId(null);
+      }, []);
+
+      // Calcola statistiche globali
+      const calculateGlobalStats = useCallback(() => {
+        if (matchesHistory.length === 0) {
+          return { matches: 0, wins: 0, losses: 0, setsWon: 0, setsLost: 0, streak: 0, avgDuration: '00:00' };
+        }
+
+        let wins = 0, losses = 0, setsWon = 0, setsLost = 0;
+        let currentStreak = 0, maxStreak = 0, lastResult = null;
+        let totalSeconds = 0;
+
+        // Ordina per data (più recente prima)
+        const sortedMatches = [...matchesHistory].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        sortedMatches.forEach((match, index) => {
+          const isWin = match.winner === 1;
+          if (isWin) {
+            wins++;
+            setsWon += match.team1Sets;
+            setsLost += match.team2Sets;
+          } else {
+            losses++;
+            setsWon += match.team2Sets;
+            setsLost += match.team1Sets;
+          }
+
+          // Calcola streak (partite consecutive vinte/perse)
+          if (index === 0) {
+            lastResult = isWin;
+            currentStreak = 1;
+          } else if (isWin === lastResult) {
+            currentStreak++;
+          } else {
+            if (index <= sortedMatches.length - 1 && lastResult) {
+              maxStreak = Math.max(maxStreak, currentStreak);
+            }
+            currentStreak = 1;
+            lastResult = isWin;
+          }
+
+          // Durata
+          if (match.duration) {
+            const parts = match.duration.split(':');
+            totalSeconds += parseInt(parts[0]) * 60 + parseInt(parts[1]);
+          }
+        });
+
+        // La streak da mostrare è quella corrente (dalla partita più recente)
+        const streakToShow = sortedMatches.length > 0 && sortedMatches[0].winner === 1 ? currentStreak : -currentStreak;
+
+        // Durata media
+        const avgSeconds = Math.round(totalSeconds / matchesHistory.length);
+        const avgMinutes = Math.floor(avgSeconds / 60);
+        const avgSecs = avgSeconds % 60;
+        const avgDuration = `${avgMinutes.toString().padStart(2, '0')}:${avgSecs.toString().padStart(2, '0')}`;
+
+        return {
+          matches: matchesHistory.length,
+          wins,
+          losses,
+          setsWon,
+          setsLost,
+          streak: streakToShow,
+          avgDuration
+        };
+      }, [matchesHistory]);
+
+      // Reset matchSaved quando inizia nuova partita
+      useEffect(() => {
+        if (!isMatchFinished) {
+          setMatchSaved(false);
+        }
+      }, [isMatchFinished]);
 
       // ===========================================
       // FUNZIONI VOCALI PER TERZO SET OPZIONALE
@@ -8235,7 +8512,21 @@
                   <span className="text-lg">▶</span>
                   {language === 'it' ? 'CONTINUA PARTITA IN CORSO' : language === 'es' ? 'CONTINUAR PARTIDO EN CURSO' : language === 'fr' ? 'CONTINUER MATCH EN COURS' : language === 'pt' ? 'CONTINUAR PARTIDA EM CURSO' : language === 'de' ? 'LAUFENDES MATCH FORTSETZEN' : language === 'fi' ? 'JATKA KÄYNNISSÄ OLEVAA OTTELUA' : 'CONTINUE MATCH IN PROGRESS'}
                 </button>
-                
+
+                {/* Archivio Partite */}
+                <button
+                  onClick={() => setShowArchive(true)}
+                  className="w-full py-4 rounded-2xl text-sm flex items-center justify-center gap-2 font-bold transition-all active:scale-95 mt-3"
+                  style={{
+                    background: 'transparent',
+                    color: '#00d4ff',
+                    border: '2px solid rgba(0, 212, 255, 0.3)'
+                  }}
+                >
+                  <span className="text-lg">📋</span>
+                  {t.matchArchive.toUpperCase()}
+                </button>
+
                 {/* Tutorial */}
                 <button
                   onClick={() => { setTutorialStep(0); setShowTutorial(true); }}
@@ -9289,6 +9580,262 @@
                   >
                     {promoPopupTexts[language]?.later || promoPopupTexts.en.later}
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================ */}
+            {/* ARCHIVE MODAL - Archivio Partite (HOME) */}
+            {/* ============================================ */}
+            {showArchive && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-50 animate-modal-backdrop" onClick={() => setShowArchive(false)}>
+                <div
+                  className="rounded-2xl p-5 max-w-md w-full max-h-[90vh] overflow-y-auto relative z-10 animate-modal-content"
+                  style={{
+                    background: 'linear-gradient(180deg, #0a0a0f 0%, #0d1117 100%)',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 30px rgba(0, 212, 255, 0.15), inset 0 1px 0 rgba(0, 212, 255, 0.1)'
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="flex justify-between items-center mb-5">
+                    <h2 className="flex items-center gap-2">
+                      <span style={{color: '#00d4ff', fontSize: '1.1rem'}}>📋</span>
+                      <span className="text-white font-bold tracking-[0.15em] text-sm uppercase" style={{textShadow: '0 0 10px rgba(0, 212, 255, 0.5)'}}>{t.matchArchive}</span>
+                    </h2>
+                    <button
+                      onClick={() => setShowArchive(false)}
+                      className="p-2 rounded-full transition-all"
+                      style={{background: 'rgba(255,255,255,0.05)', color: 'white'}}
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {/* Global Stats */}
+                  {matchesHistory.length > 0 && (() => {
+                    const globalStats = calculateGlobalStats();
+                    return (
+                      <div className="rounded-xl p-4 mb-4" style={{background: 'rgba(0, 20, 30, 0.8)', border: '1px solid rgba(0, 212, 255, 0.4)'}}>
+                        <div className="grid grid-cols-3 gap-3 text-center">
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.matches}</div>
+                            <div className="text-lg font-bold text-white">{globalStats.matches}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.winsLabel}</div>
+                            <div className="text-lg font-bold" style={{color: '#4cd964'}}>{globalStats.wins}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.losses}</div>
+                            <div className="text-lg font-bold" style={{color: '#ff6b6b'}}>{globalStats.losses}</div>
+                          </div>
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-3 gap-3 text-center">
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.setsWL}</div>
+                            <div className="text-sm font-bold text-white">{globalStats.setsWon}/{globalStats.setsLost}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.streak}</div>
+                            <div className="text-sm font-bold" style={{color: globalStats.streak > 0 ? '#4cd964' : globalStats.streak < 0 ? '#ff6b6b' : 'white'}}>
+                              {globalStats.streak > 0 ? `+${globalStats.streak}` : globalStats.streak}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-white/50 uppercase">{t.average}</div>
+                            <div className="text-sm font-bold text-white">{globalStats.avgDuration}</div>
+                          </div>
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-white/10">
+                          <div className="h-2 rounded-full overflow-hidden" style={{background: 'rgba(255,255,255,0.1)'}}>
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${globalStats.matches > 0 ? (globalStats.wins / globalStats.matches) * 100 : 0}%`,
+                                background: 'linear-gradient(90deg, #4cd964, #3ab552)',
+                                boxShadow: '0 0 10px rgba(76, 217, 100, 0.5)'
+                              }}
+                            ></div>
+                          </div>
+                          <div className="text-center text-xs text-white/50 mt-1">
+                            {globalStats.matches > 0 ? Math.round((globalStats.wins / globalStats.matches) * 100) : 0}% Win Rate
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Delete All Button */}
+                  {matchesHistory.length > 0 && (
+                    <div className="mb-4 text-right">
+                      <button
+                        onClick={() => { setDeleteConfirmType('all'); setShowDeleteConfirm(true); }}
+                        className="text-xs px-3 py-1.5 rounded-lg transition-all"
+                        style={{background: 'rgba(255, 107, 107, 0.1)', color: '#ff6b6b', border: '1px solid rgba(255, 107, 107, 0.3)'}}
+                      >
+                        🗑️ {t.deleteAll}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Match List */}
+                  {matchesHistory.length === 0 ? (
+                    <div className="text-center py-10">
+                      <div className="text-4xl mb-3">📭</div>
+                      <p className="text-white/60 mb-2">{t.noMatchesSaved}</p>
+                      <p className="text-white/40 text-sm">{t.playAndSave}</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {matchesHistory.map((match) => {
+                        const isExpanded = expandedMatchId === match.id;
+                        const matchDate = new Date(match.date);
+                        const formattedDate = matchDate.toLocaleDateString(language === 'en' ? 'en-US' : language === 'de' ? 'de-DE' : language === 'fi' ? 'fi-FI' : language === 'pt' ? 'pt-BR' : language === 'fr' ? 'fr-FR' : language === 'es' ? 'es-ES' : 'it-IT', {
+                          day: '2-digit', month: 'short', year: 'numeric'
+                        });
+                        const formattedTime = matchDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        const isWin = match.winner === 1;
+
+                        return (
+                          <div
+                            key={match.id}
+                            className="rounded-xl overflow-hidden transition-all"
+                            style={{
+                              background: 'rgba(0, 20, 30, 0.6)',
+                              border: isWin ? '1px solid rgba(76, 217, 100, 0.3)' : '1px solid rgba(255, 107, 107, 0.3)'
+                            }}
+                          >
+                            <div className="p-3 cursor-pointer" onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}>
+                              <div className="flex justify-between items-start mb-2">
+                                <div>
+                                  <div className="text-xs text-white/40">{formattedDate} • {formattedTime}</div>
+                                  <div className="flex items-center gap-2 mt-1">
+                                    <span className="text-sm font-bold" style={{color: isWin ? '#4cd964' : 'white'}}>{match.team1Name}</span>
+                                    <span className="text-white/30">vs</span>
+                                    <span className="text-sm font-bold" style={{color: !isWin ? '#4cd964' : 'white'}}>{match.team2Name}</span>
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="text-2xl font-black" style={{fontFamily: 'monospace'}}>
+                                    <span style={{color: isWin ? '#4cd964' : 'white'}}>{match.team1Sets}</span>
+                                    <span className="text-white/30 mx-1">-</span>
+                                    <span style={{color: !isWin ? '#4cd964' : 'white'}}>{match.team2Sets}</span>
+                                  </div>
+                                  <div className="text-[10px] text-white/40">{match.duration}</div>
+                                </div>
+                              </div>
+                              <div className="flex gap-2 flex-wrap">
+                                {(match.setHistory || []).map((set, i) => (
+                                  <span key={i} className="text-xs px-2 py-0.5 rounded" style={{background: 'rgba(255,255,255,0.05)'}}>
+                                    S{i + 1}: {set.blu}-{set.red}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="text-center mt-2">
+                                <span className="text-white/30 text-xs">{isExpanded ? '▲' : '▼'} {t.details}</span>
+                              </div>
+                            </div>
+                            {isExpanded && (
+                              <div className="px-3 pb-3 pt-0 border-t border-white/10">
+                                <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
+                                  <div className="p-2 rounded-lg" style={{background: 'rgba(0, 212, 255, 0.08)'}}>
+                                    <div className="text-white/50">Punti {match.team1Name}</div>
+                                    <div className="font-bold" style={{color: '#00d4ff'}}>{match.stats?.bluTotalPoints || 0}</div>
+                                  </div>
+                                  <div className="p-2 rounded-lg" style={{background: 'rgba(76, 217, 100, 0.08)'}}>
+                                    <div className="text-white/50">Punti {match.team2Name}</div>
+                                    <div className="font-bold" style={{color: '#4cd964'}}>{match.stats?.redTotalPoints || 0}</div>
+                                  </div>
+                                  <div className="p-2 rounded-lg" style={{background: 'rgba(0, 212, 255, 0.08)'}}>
+                                    <div className="text-white/50">Break {match.team1Name}</div>
+                                    <div className="font-bold" style={{color: '#00d4ff'}}>{match.stats?.bluBreaks || 0}</div>
+                                  </div>
+                                  <div className="p-2 rounded-lg" style={{background: 'rgba(76, 217, 100, 0.08)'}}>
+                                    <div className="text-white/50">Break {match.team2Name}</div>
+                                    <div className="font-bold" style={{color: '#4cd964'}}>{match.stats?.redBreaks || 0}</div>
+                                  </div>
+                                </div>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDeleteTargetId(match.id);
+                                    setDeleteConfirmType('single');
+                                    setShowDeleteConfirm(true);
+                                  }}
+                                  className="w-full mt-3 py-2 rounded-lg text-xs font-bold transition-all"
+                                  style={{background: 'rgba(255, 107, 107, 0.1)', color: '#ff6b6b', border: '1px solid rgba(255, 107, 107, 0.3)'}}
+                                >
+                                  🗑️ {t.deleteBtn}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Close Button */}
+                  <button
+                    onClick={() => setShowArchive(false)}
+                    className="w-full py-3 rounded-xl font-bold uppercase tracking-[0.15em] transition-all active:scale-95 mt-5"
+                    style={{
+                      background: 'transparent',
+                      border: '2px solid #00d4ff',
+                      color: '#00d4ff',
+                      boxShadow: '0 0 20px rgba(0, 212, 255, 0.3), inset 0 0 20px rgba(0, 212, 255, 0.1)',
+                      textShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                    }}
+                  >
+                    {t.close}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Delete Confirmation Popup (HOME) */}
+            {showDeleteConfirm && (
+              <div className="fixed inset-0 flex items-center justify-center p-4 z-[60]" style={{background: 'rgba(0,0,0,0.85)'}} onClick={() => setShowDeleteConfirm(false)}>
+                <div
+                  className="rounded-2xl p-5 max-w-sm w-full animate-modal-content"
+                  style={{
+                    background: 'linear-gradient(145deg, rgba(30, 20, 20, 0.98), rgba(20, 10, 10, 0.99))',
+                    border: '1px solid rgba(255, 107, 107, 0.4)',
+                    boxShadow: '0 0 40px rgba(255, 107, 107, 0.2)'
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="text-center mb-4">
+                    <div className="text-4xl mb-2">⚠️</div>
+                    <h3 className="text-lg font-bold text-white mb-1">
+                      {deleteConfirmType === 'all' ? t.deleteAllMatches : t.deleteThisMatch}
+                    </h3>
+                    <p className="text-sm text-white/60">{t.actionIrreversible}</p>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setShowDeleteConfirm(false)}
+                      className="flex-1 py-3 rounded-xl font-bold transition-all"
+                      style={{background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)'}}
+                    >
+                      {t.cancel}
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (deleteConfirmType === 'all') {
+                          deleteAllMatches();
+                        } else {
+                          deleteMatch(deleteTargetId);
+                        }
+                      }}
+                      className="flex-1 py-3 rounded-xl font-bold transition-all"
+                      style={{background: 'linear-gradient(145deg, #ff6b6b, #cc5555)', color: 'white'}}
+                    >
+                      {t.deleteBtn}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -10456,7 +11003,26 @@
                       <span>📤</span>
                       {t.shareResult}
                     </button>
-                    
+
+                    {/* Bottone Salva Partita */}
+                    <button
+                      onClick={saveMatchToArchive}
+                      disabled={matchSaved}
+                      className="w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
+                      style={{
+                        background: matchSaved
+                          ? 'rgba(76, 217, 100, 0.2)'
+                          : 'linear-gradient(145deg, #4cd964, #3ab552)',
+                        color: matchSaved ? '#4cd964' : '#0a0a0f',
+                        border: matchSaved ? '1px solid rgba(76, 217, 100, 0.4)' : 'none',
+                        opacity: matchSaved ? 0.8 : 1,
+                        cursor: matchSaved ? 'default' : 'pointer'
+                      }}
+                    >
+                      <span>{matchSaved ? '✓' : '💾'}</span>
+                      {matchSaved ? t.matchSaved : t.saveMatch}
+                    </button>
+
                     {/* Bottoni Statistiche e Home */}
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -10464,7 +11030,7 @@
                         className="py-2 rounded-xl font-semibold flex items-center justify-center gap-2 text-sm"
                         style={{background: 'rgba(0, 212, 255, 0.1)', color: 'white', border: '1px solid rgba(0, 212, 255, 0.2)'}}
                       >
-                        <span>📊</span>
+                        <span>📈</span>
                         {t.statistics}
                       </button>
                       <button
@@ -10480,60 +11046,79 @@
               </div>
             )}
 
-            {/* Stats Modal - stile intro */}
+            {/* Stats Modal - Neon Dashboard Style */}
             {showStats && (
               <div className="fixed inset-0 flex items-center justify-center p-4 z-50 animate-modal-backdrop" onClick={() => setShowStats(false)}>
-                <div 
-                  className="rounded-2xl p-6 max-w-sm w-full max-h-[90vh] overflow-y-auto relative z-10 animate-modal-content" 
+                <div
+                  className="rounded-2xl p-5 max-w-sm w-full max-h-[90vh] overflow-y-auto relative z-10 animate-modal-content"
                   style={{
-                    background: 'linear-gradient(145deg, rgba(20, 20, 35, 0.98), rgba(10, 10, 20, 0.99))',
-                    border: '1px solid rgba(0, 212, 255, 0.2)',
-                    boxShadow: '0 0 40px rgba(0, 212, 255, 0.1)'
+                    background: 'linear-gradient(180deg, #0a0a0f 0%, #0d1117 100%)',
+                    border: '1px solid rgba(0, 212, 255, 0.3)',
+                    boxShadow: '0 0 30px rgba(0, 212, 255, 0.15), inset 0 1px 0 rgba(0, 212, 255, 0.1)'
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {/* Titolo STATISTICHE */}
+                  <h2 className="text-center mb-5 flex items-center justify-center gap-2">
+                    <span style={{color: '#00d4ff', fontSize: '1.1rem'}}>📈</span>
+                    <span className="text-white font-bold tracking-[0.2em] text-sm uppercase" style={{textShadow: '0 0 10px rgba(0, 212, 255, 0.5)'}}>STATISTICHE</span>
+                  </h2>
+
                   {/* 1. Punteggio (solo set) */}
-                  <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.1)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.score}</div>
-                    <div className="text-center">
-                      <span style={{color: '#00d4ff'}} className="font-bold text-lg">{team1Name}</span>
-                      <span className="mx-3 font-bold text-2xl text-white">{bluSets} - {redSets}</span>
-                      <span style={{color: '#4cd964'}} className="font-bold text-lg">{team2Name}</span>
+                  <div className="rounded-xl p-4 mb-4" style={{
+                    background: 'rgba(0, 20, 30, 0.8)',
+                    border: '1px solid rgba(0, 212, 255, 0.4)',
+                    boxShadow: '0 0 15px rgba(0, 212, 255, 0.1)'
+                  }}>
+                    <div className="text-center text-white/60 text-xs uppercase tracking-[0.15em] mb-3">{t.score}</div>
+                    <div className="flex justify-center items-center gap-4">
+                      <div className="text-center">
+                        <div className="text-white/50 text-xs mb-1">{team1Name}</div>
+                        <div className="text-4xl font-bold" style={{color: '#00d4ff', textShadow: '0 0 20px rgba(0, 212, 255, 0.5)', fontFamily: 'monospace'}}>{bluSets}</div>
+                      </div>
+                      <div className="text-white/30 text-2xl">:</div>
+                      <div className="text-center">
+                        <div className="text-white/50 text-xs mb-1">{team2Name}</div>
+                        <div className="text-4xl font-bold" style={{color: '#4cd964', textShadow: '0 0 20px rgba(76, 217, 100, 0.5)', fontFamily: 'monospace'}}>{redSets}</div>
+                      </div>
                     </div>
+                    <div className="text-center text-white/40 text-xs mt-2">Game: {bluGames} - {redGames}</div>
                   </div>
 
                   {/* 2. Durata Partita */}
-                  <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.matchDuration}</div>
-                    <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{matchDuration}</div>
+                  <div className="rounded-xl p-4 mb-4" style={{
+                    background: 'rgba(0, 20, 30, 0.8)',
+                    border: '1px solid rgba(0, 212, 255, 0.4)',
+                    boxShadow: '0 0 15px rgba(0, 212, 255, 0.1)'
+                  }}>
+                    <div className="text-center text-white/60 text-xs uppercase tracking-[0.15em] mb-2">{t.matchDuration}</div>
+                    <div className="text-4xl font-bold text-center" style={{
+                      color: '#00d4ff',
+                      textShadow: '0 0 30px rgba(0, 212, 255, 0.6)',
+                      fontFamily: 'monospace',
+                      letterSpacing: '0.1em'
+                    }}>{matchDuration}</div>
                   </div>
 
                   {/* 3. Dettaglio per Set */}
                   {stats.setHistory.length > 0 && (bluSets + redSets) > 0 && (
-                    <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                      <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.setBreakdown}</div>
+                    <div className="rounded-xl p-4 mb-4" style={{
+                      background: 'rgba(0, 20, 30, 0.6)',
+                      border: '1px solid rgba(0, 212, 255, 0.25)'
+                    }}>
+                      <div className="text-center text-white/60 text-xs uppercase tracking-[0.15em] mb-3">{t.setBreakdown}</div>
                       {stats.setHistory.slice(0, bluSets + redSets).map((set, idx) => (
                         <div key={idx} className="mb-3 last:mb-0">
-                          <div className="flex justify-center items-center gap-4 py-1">
-                            <span className="text-white/50 text-sm font-medium">Set {idx + 1}:</span>
-                            <span className="font-bold text-lg" style={{color: set.blu > set.red ? '#00d4ff' : 'white'}}>{set.blu}</span>
-                            <span style={{color: 'rgba(0, 212, 255, 0.5)'}}>-</span>
-                            <span className="font-bold text-lg" style={{color: set.red > set.blu ? '#4cd964' : 'white'}}>{set.red}</span>
+                          <div className="flex justify-center items-center gap-6 py-2">
+                            <span className="text-white/40 text-sm">Set {idx + 1}</span>
+                            <span className="text-2xl font-bold" style={{color: set.blu > set.red ? '#00d4ff' : 'white', fontFamily: 'monospace'}}>{set.blu}</span>
+                            <span className="text-white/30">-</span>
+                            <span className="text-2xl font-bold" style={{color: set.red > set.blu ? '#4cd964' : 'white', fontFamily: 'monospace'}}>{set.red}</span>
                           </div>
                           {(set.bluPoints !== undefined || set.redPoints !== undefined) && (
-                            <div className="flex justify-center gap-6 text-xs mt-1">
-                              <div className="flex items-center gap-1">
-                                <span className="text-white/40">Punti:</span>
-                                <span style={{color: '#00d4ff'}}>{set.bluPoints || 0}</span>
-                                <span className="text-white/30">-</span>
-                                <span style={{color: '#4cd964'}}>{set.redPoints || 0}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <span className="text-white/40">Break:</span>
-                                <span style={{color: '#00d4ff'}}>{set.bluBreaks || 0}</span>
-                                <span className="text-white/30">-</span>
-                                <span style={{color: '#4cd964'}}>{set.redBreaks || 0}</span>
-                              </div>
+                            <div className="flex justify-center gap-6 text-xs">
+                              <span className="text-white/30">Punti: <span style={{color: '#00d4ff'}}>{set.bluPoints || 0}</span> - <span style={{color: '#4cd964'}}>{set.redPoints || 0}</span></span>
+                              <span className="text-white/30">Break: <span style={{color: '#00d4ff'}}>{set.bluBreaks || 0}</span> - <span style={{color: '#4cd964'}}>{set.redBreaks || 0}</span></span>
                             </div>
                           )}
                         </div>
@@ -10541,39 +11126,53 @@
                     </div>
                   )}
 
-                  {/* 4. Punti Totali */}
-                  <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.totalPointsWon}</div>
-                    <div className="flex justify-between items-center">
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>{stats.bluTotalPoints}</div>
-                        <div className="text-white/60 text-xs">{team1Name}</div>
+                  {/* 4. Punti Totali - con barra */}
+                  <div className="mb-4">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.totalPointsWon}</span>
+                      <div className="flex gap-2">
+                        <span className="font-bold" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{stats.bluTotalPoints}</span>
+                        <span className="font-bold" style={{color: '#4cd964', fontFamily: 'monospace'}}>{stats.redTotalPoints}</span>
                       </div>
-                      <div style={{color: '#00d4ff'}}>vs</div>
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#4cd964'}}>{stats.redTotalPoints}</div>
-                        <div className="text-white/60 text-xs">{team2Name}</div>
+                    </div>
+                    <div className="h-2 rounded-full overflow-hidden" style={{background: 'rgba(0, 20, 30, 0.8)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                      <div className="h-full flex">
+                        <div style={{
+                          width: `${(stats.bluTotalPoints + stats.redTotalPoints) > 0 ? (stats.bluTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00a0c0)',
+                          boxShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                        }}></div>
+                        <div style={{
+                          width: `${(stats.bluTotalPoints + stats.redTotalPoints) > 0 ? (stats.redTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #3cb371, #4cd964)',
+                          boxShadow: '0 0 10px rgba(76, 217, 100, 0.5)'
+                        }}></div>
                       </div>
                     </div>
                   </div>
 
-                  {/* 5. Percentuale Punti */}
+                  {/* 5. Percentuale Punti - con barra */}
                   {(stats.bluTotalPoints + stats.redTotalPoints) > 0 && (
-                    <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                      <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.pointsPercentage}</div>
-                      <div className="flex justify-between items-center">
-                        <div className="text-center">
-                          <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>
-                            {Math.round((stats.bluTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%
-                          </div>
-                          <div className="text-white/60 text-xs">{team1Name}</div>
+                    <div className="mb-4">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.pointsPercentage}</span>
+                        <div className="flex gap-2">
+                          <span className="font-bold" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{Math.round((stats.bluTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%</span>
+                          <span className="font-bold" style={{color: '#4cd964', fontFamily: 'monospace'}}>{Math.round((stats.redTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%</span>
                         </div>
-                        <div style={{color: '#00d4ff'}}>vs</div>
-                        <div className="text-center">
-                          <div className="font-bold text-2xl" style={{color: '#4cd964'}}>
-                            {Math.round((stats.redTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100)}%
-                          </div>
-                          <div className="text-white/60 text-xs">{team2Name}</div>
+                      </div>
+                      <div className="h-2 rounded-full overflow-hidden" style={{background: 'rgba(0, 20, 30, 0.8)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                        <div className="h-full flex">
+                          <div style={{
+                            width: `${(stats.bluTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100}%`,
+                            background: 'linear-gradient(90deg, #00d4ff, #00a0c0)',
+                            boxShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                          }}></div>
+                          <div style={{
+                            width: `${(stats.redTotalPoints / (stats.bluTotalPoints + stats.redTotalPoints)) * 100}%`,
+                            background: 'linear-gradient(90deg, #3cb371, #4cd964)',
+                            boxShadow: '0 0 10px rgba(76, 217, 100, 0.5)'
+                          }}></div>
                         </div>
                       </div>
                     </div>
@@ -10587,9 +11186,9 @@
                     const totalPoints = stats.bluTotalPoints + stats.redTotalPoints;
                     const pointsPerMin = elapsedMinutes > 0 ? (totalPoints / elapsedMinutes).toFixed(1) : '-';
                     return (
-                      <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                        <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.matchTempo}</div>
-                        <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{pointsPerMin} <span className="text-sm font-normal text-white/40">{t.pointsPerMinute}</span></div>
+                      <div className="flex justify-between items-center py-3 border-t border-white/10">
+                        <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.matchTempo}</span>
+                        <span className="font-bold text-lg" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{pointsPerMin} <span className="text-xs text-white/40 font-normal">{t.pointsPerMinute}</span></span>
                       </div>
                     );
                   })()}
@@ -10605,55 +11204,79 @@
                     const avgGameMin = Math.floor(avgGameSeconds / 60);
                     const avgGameSec = avgGameSeconds % 60;
                     return totalGames > 0 ? (
-                      <div className="rounded-xl p-3 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                        <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-1">{t.avgGameDuration}</div>
-                        <div className="text-2xl font-bold text-center" style={{color: '#00d4ff'}}>{avgGameMin}:{avgGameSec.toString().padStart(2, '0')}</div>
+                      <div className="flex justify-between items-center py-3 border-t border-white/10">
+                        <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.avgGameDuration}</span>
+                        <span className="font-bold text-lg" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{avgGameMin}:{avgGameSec.toString().padStart(2, '0')}</span>
                       </div>
                     ) : null;
                   })()}
 
-                  {/* 8. Max Consecutivi */}
-                  <div className="rounded-xl p-4 mb-3" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.maxConsecutivePoints}</div>
-                    <div className="flex justify-between items-center">
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>{stats.bluMaxConsecutive}</div>
-                        <div className="text-white/60 text-xs">{team1Name}</div>
+                  {/* 8. Max Consecutivi - con barra */}
+                  <div className="mb-4 mt-4">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.maxConsecutivePoints}</span>
+                      <div className="flex gap-2">
+                        <span className="font-bold" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{stats.bluMaxConsecutive}</span>
+                        <span className="font-bold" style={{color: '#4cd964', fontFamily: 'monospace'}}>{stats.redMaxConsecutive}</span>
                       </div>
-                      <div className="text-2xl">🎯</div>
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#4cd964'}}>{stats.redMaxConsecutive}</div>
-                        <div className="text-white/60 text-xs">{team2Name}</div>
+                    </div>
+                    <div className="h-2 rounded-full overflow-hidden" style={{background: 'rgba(0, 20, 30, 0.8)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                      <div className="h-full flex">
+                        <div style={{
+                          width: `${(stats.bluMaxConsecutive + stats.redMaxConsecutive) > 0 ? (stats.bluMaxConsecutive / (stats.bluMaxConsecutive + stats.redMaxConsecutive)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00a0c0)',
+                          boxShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                        }}></div>
+                        <div style={{
+                          width: `${(stats.bluMaxConsecutive + stats.redMaxConsecutive) > 0 ? (stats.redMaxConsecutive / (stats.bluMaxConsecutive + stats.redMaxConsecutive)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #3cb371, #4cd964)',
+                          boxShadow: '0 0 10px rgba(76, 217, 100, 0.5)'
+                        }}></div>
                       </div>
                     </div>
                   </div>
 
-                  {/* 9. Break Effettuati */}
-                  <div className="rounded-xl p-4 mb-4" style={{background: 'rgba(0, 212, 255, 0.05)', border: '1px solid rgba(0, 212, 255, 0.1)'}}>
-                    <div className="text-white/50 text-xs uppercase tracking-wider text-center mb-2">{t.breaksCompleted}</div>
-                    <div className="flex justify-between items-center">
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#00d4ff'}}>{stats.bluBreaks}</div>
-                        <div className="text-white/60 text-xs">{team1Name}</div>
+                  {/* 9. Break Effettuati - con barra */}
+                  <div className="mb-5">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-white/60 text-xs uppercase tracking-[0.1em]">{t.breaksCompleted}</span>
+                      <div className="flex gap-2">
+                        <span className="font-bold" style={{color: '#00d4ff', fontFamily: 'monospace'}}>{stats.bluBreaks}</span>
+                        <span className="font-bold" style={{color: '#4cd964', fontFamily: 'monospace'}}>{stats.redBreaks}</span>
                       </div>
-                      <div className="text-2xl">🔥</div>
-                      <div className="text-center">
-                        <div className="font-bold text-2xl" style={{color: '#4cd964'}}>{stats.redBreaks}</div>
-                        <div className="text-white/60 text-xs">{team2Name}</div>
+                    </div>
+                    <div className="h-2 rounded-full overflow-hidden" style={{background: 'rgba(0, 20, 30, 0.8)', border: '1px solid rgba(0, 212, 255, 0.2)'}}>
+                      <div className="h-full flex">
+                        <div style={{
+                          width: `${(stats.bluBreaks + stats.redBreaks) > 0 ? (stats.bluBreaks / (stats.bluBreaks + stats.redBreaks)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #00d4ff, #00a0c0)',
+                          boxShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                        }}></div>
+                        <div style={{
+                          width: `${(stats.bluBreaks + stats.redBreaks) > 0 ? (stats.redBreaks / (stats.bluBreaks + stats.redBreaks)) * 100 : 50}%`,
+                          background: 'linear-gradient(90deg, #3cb371, #4cd964)',
+                          boxShadow: '0 0 10px rgba(76, 217, 100, 0.5)'
+                        }}></div>
                       </div>
                     </div>
                   </div>
-                  
-                  <button 
-                    onClick={() => { 
-                      setShowStats(false); 
-                      // Se la partita è finita, riapri la schermata di fine partita
+
+                  {/* Bottone CHIUDI */}
+                  <button
+                    onClick={() => {
+                      setShowStats(false);
                       if (isMatchFinished) {
                         setShowMatchEnd(true);
                       }
-                    }} 
-                    className="w-full py-3 rounded-xl font-bold transition-all active:scale-95"
-                    style={{background: 'rgba(0, 212, 255, 0.15)', border: '1px solid rgba(0, 212, 255, 0.3)', color: '#00d4ff'}}
+                    }}
+                    className="w-full py-3 rounded-xl font-bold uppercase tracking-[0.15em] transition-all active:scale-95"
+                    style={{
+                      background: 'transparent',
+                      border: '2px solid #00d4ff',
+                      color: '#00d4ff',
+                      boxShadow: '0 0 20px rgba(0, 212, 255, 0.3), inset 0 0 20px rgba(0, 212, 255, 0.1)',
+                      textShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+                    }}
                   >
                     {t.close}
                   </button>

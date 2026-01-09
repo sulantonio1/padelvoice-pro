@@ -53,13 +53,24 @@ class PadelVoicePurchase: NSObject {
         console.log('🛒 PadelVoicePurchase bridge initialized');
         """
 
-        let userScript = WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-        webView?.configuration.userContentController.addUserScript(userScript)
-
-        // Add message handlers
+        // Add message handlers FIRST (before any script execution)
         webView?.configuration.userContentController.add(self, name: "buyPremium")
         webView?.configuration.userContentController.add(self, name: "restorePurchases")
         print("🛒 PadelVoicePurchase: Message handlers registered")
+
+        // Add for future page loads
+        let userScript = WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        webView?.configuration.userContentController.addUserScript(userScript)
+
+        // ALSO inject immediately into current page
+        Task { @MainActor in
+            do {
+                _ = try await webView?.evaluateJavaScript(script)
+                print("🛒 PadelVoicePurchase: Bridge injected immediately into current page")
+            } catch {
+                print("🛒 PadelVoicePurchase: Failed to inject bridge immediately - \(error)")
+            }
+        }
     }
 
     // MARK: - Load Product
@@ -71,12 +82,21 @@ class PadelVoicePurchase: NSObject {
             product = products.first
             if let p = product {
                 print("🛒 PadelVoicePurchase: Product loaded - \(p.displayName) (\(p.displayPrice))")
+                // Invia il prezzo a JavaScript
+                notifyProductPrice(p.displayPrice)
             } else {
                 print("🛒 PadelVoicePurchase: No product found for ID \(productID)")
             }
         } catch {
             print("🛒 PadelVoicePurchase: Failed to load product - \(error)")
         }
+    }
+
+    private func notifyProductPrice(_ price: String) {
+        let escapedPrice = price.replacingOccurrences(of: "'", with: "\\'")
+        // Salva il prezzo in una variabile globale E chiama il callback se esiste
+        executeJS("window.storeKitPrice = '\(escapedPrice)'; if(window.onProductPriceLoaded) window.onProductPriceLoaded('\(escapedPrice)');")
+        print("🛒 PadelVoicePurchase: Sent price to JS: \(price)")
     }
 
     // MARK: - Purchase

@@ -12,6 +12,8 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
     private weak var webView: WKWebView?
     private var currentLanguage: String = "it-IT"
     private var selectedVoiceIdentifier: String?
+    private var didNotifyWillEnd: Bool = false
+    private var currentUtteranceLength: Int = 0
 
     // Language mapping
     private let languageMap: [String: String] = [
@@ -103,6 +105,7 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
                 onVoicesLoaded: null,
                 onSpeakStart: null,
                 onSpeakEnd: null,
+                onSpeakWillEnd: null,
 
                 _onVoicesLoaded: function(voices) {
                     console.log('🔊 NativeTTS voices loaded:', voices.length);
@@ -120,6 +123,12 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
                 _onSpeakEnd: function() {
                     if (this.onSpeakEnd) {
                         this.onSpeakEnd();
+                    }
+                },
+
+                _onSpeakWillEnd: function() {
+                    if (this.onSpeakWillEnd) {
+                        this.onSpeakWillEnd();
                     }
                 }
             };
@@ -164,6 +173,10 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
         currentLanguage = fullLanguage
 
         let utterance = AVSpeechUtterance(string: text)
+
+        // Reset flag per notifica anticipata
+        didNotifyWillEnd = false
+        currentUtteranceLength = text.count
 
         // Select voice - priorità: voce selezionata > migliore per lingua
         var voiceSource = "default"
@@ -301,6 +314,10 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
         executeJS("if(window.NativeTTS) window.NativeTTS._onSpeakEnd();")
     }
 
+    private func notifySpeakWillEnd() {
+        executeJS("if(window.NativeTTS) window.NativeTTS._onSpeakWillEnd();")
+    }
+
     private func executeJS(_ script: String) {
         Task { @MainActor in
             do {
@@ -331,6 +348,22 @@ class PadelVoiceTTS: NSObject, AVSpeechSynthesizerDelegate {
         print("🔊 Speech cancelled")
         Task { @MainActor in
             self.notifySpeakEnd()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            // Se siamo all'ultima parte del testo (ultimi 30% o ultimi 5 caratteri), notifica willEnd
+            let endPosition = characterRange.location + characterRange.length
+            let totalLength = self.currentUtteranceLength
+            let remaining = totalLength - endPosition
+
+            // Notifica quando mancano pochi caratteri (max 5) o siamo oltre il 70%
+            if !self.didNotifyWillEnd && (remaining <= 5 || Float(endPosition) / Float(max(totalLength, 1)) >= 0.7) {
+                self.didNotifyWillEnd = true
+                print("🔊 Speech will end soon (position: \(endPosition)/\(totalLength))")
+                self.notifySpeakWillEnd()
+            }
         }
     }
 }
