@@ -6283,86 +6283,29 @@
       }, [speak]);
 
       // ===========================================
-      // ANNUNCIA ORA E TEMPO RESIDUO
+      // ANNUNCIA ORA CORRENTE
       // ===========================================
       const announceTimeFromVoice = useCallback(() => {
         const lang = languageRef.current;
         const now = new Date();
         const hours = now.getHours();
         const minutes = now.getMinutes();
-        
+
         // Formatta l'ora
         const timeStr = `${hours}:${minutes.toString().padStart(2, '0')}`;
-        
-        // Calcola tempo residuo (90 minuti totali - 5 minuti buffer riscaldamento = 85 minuti effettivi)
-        const matchDuration = 85; // minuti effettivi di gioco
-        const elapsed = statsRef.current?.matchStartTime 
-          ? Math.floor((Date.now() - statsRef.current.matchStartTime) / 60000)
-          : 0;
-        const remaining = Math.max(0, matchDuration - elapsed);
-        
-        // Frasi multilingua
+
+        // Frasi multilingua - solo l'orario
         const phrases = {
-          it: {
-            time: `Sono le ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Tempo residuo stimato: circa ${remaining} minuti.`
-              : 'Il tempo previsto è terminato.',
-            lastMinutes: `Ultimi minuti di gioco!`
-          },
-          en: {
-            time: `It's ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Estimated time left: about ${remaining} minutes.`
-              : 'Expected time is over.',
-            lastMinutes: `Final minutes!`
-          },
-          es: {
-            time: `Son las ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Tiempo restante estimado: unos ${remaining} minutos.`
-              : 'El tiempo previsto ha terminado.',
-            lastMinutes: `¡Últimos minutos!`
-          },
-          fr: {
-            time: `Il est ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Temps restant estimé: environ ${remaining} minutes.`
-              : 'Le temps prévu est écoulé.',
-            lastMinutes: `Dernières minutes!`
-          },
-          pt: {
-            time: `São ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Tempo restante estimado: cerca de ${remaining} minutos.`
-              : 'O tempo previsto terminou.',
-            lastMinutes: `Minutos finais!`
-          },
-          de: {
-            time: `Es ist ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Geschätzte Restzeit: etwa ${remaining} Minuten.`
-              : 'Die vorgesehene Zeit ist abgelaufen.',
-            lastMinutes: `Letzte Minuten!`
-          },
-          fi: {
-            time: `Kello on ${timeStr}.`,
-            remaining: remaining > 0 
-              ? `Arvioitu jäljellä oleva aika: noin ${remaining} minuuttia.`
-              : 'Arvioitu aika on päättynyt.',
-            lastMinutes: `Viimeiset minuutit!`
-          }
+          it: `Sono le ${timeStr}.`,
+          en: `It's ${timeStr}.`,
+          es: `Son las ${timeStr}.`,
+          fr: `Il est ${timeStr}.`,
+          pt: `São ${timeStr}.`,
+          de: `Es ist ${timeStr}.`,
+          fi: `Kello on ${timeStr}.`
         };
-        
-        const p = phrases[lang] || phrases.it;
-        let message = p.time + ' ';
-        
-        if (remaining > 0 && remaining <= 10) {
-          message += p.lastMinutes;
-        } else {
-          message += p.remaining;
-        }
-        
+
+        const message = phrases[lang] || phrases.it;
         speak(message, 'normal');
       }, [speak]);
 

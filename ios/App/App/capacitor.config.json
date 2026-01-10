@@ -5,5 +5,8 @@
 	"packageClassList": [
 		"LocalNotificationsPlugin",
 		"PreferencesPlugin"
-	]
+	],
+	"ios": {
+		"backgroundColor": "#1a1a2e"
+	}
 }
